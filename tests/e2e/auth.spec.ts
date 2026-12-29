@@ -32,6 +32,28 @@ test("on a phone the landing page is only the sign-in form, Google included, on 
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport({ ratio: 1 });
 });
 
+test("on a desktop the landing page shows a demo beside the form, with Google first", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await prepare(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask your lecture what you missed.");
+  await expect(page.getByRole("figure")).toBeInViewport({ ratio: 1 });
+
+  await page.getByRole("button", { name: "Continue with Google" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByPlaceholder("Email")).toBeFocused();
+
+  await page.getByRole("button", { name: "Forgot password?" }).click();
+  await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Skip demo" }).click();
+  await expect(page.getByRole("button", { name: "Replay demo" })).toBeVisible();
+  await expect(page.getByRole("figure").getByText("AI Assistant")).toBeVisible();
+  await page.getByRole("button", { name: "Replay demo" }).click();
+  await expect(page.getByRole("figure").getByText("RECORDING")).toBeVisible();
+});
+
 const SIGNED_UP = "If that email is new, check your inbox to confirm it. Otherwise, sign in.";
 
 test("the answer to a sign-up doesn't claim an email was sent", async ({ page }) => {

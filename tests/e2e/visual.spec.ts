@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { chooseFromAccountMenu, login, openFolder, prepare, say, shot } from "./support/app";
 import { ids, transcripts } from "./support/data";
 import { openAssistant } from "./support/layout";
@@ -11,17 +11,24 @@ import { openAssistant } from "./support/layout";
  */
 
 
+/** Opens the landing page with its demo at the last moment, where it stands still. */
+async function openLanding(page: Page) {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await prepare(page);
+  await page.goto("/");
+  // Not shown on a phone.
+  if (page.viewportSize()!.width >= 1024) await expect(page.getByRole("button", { name: "Replay demo" })).toBeVisible();
+}
+
 test.describe("logged out", () => {
   test("landing: sign in", async ({ page }) => {
-    await prepare(page);
-    await page.goto("/");
+    await openLanding(page);
     await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toBeVisible();
     await shot(page, "landing-sign-in");
   });
 
   test("landing: sign up", async ({ page }) => {
-    await prepare(page);
-    await page.goto("/");
+    await openLanding(page);
     await page.getByRole("button", { name: "New here? Create an account" }).click();
     await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
     await shot(page, "landing-sign-up");
