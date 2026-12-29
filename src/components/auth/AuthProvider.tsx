@@ -2,12 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import type { AppleSignInPlugin, SignInPlugin } from "@nextshell/sign-in/web";
+import { useApp, usePlugin } from "@nextshell/web";
 import { z } from "zod";
 import { AuthContext, type AuthContextType, type AuthUser } from "@/hooks/useAuth";
 import { publicEnv } from "@/lib/env";
 import { passwordReset, replacePassword } from "@/lib/passwords";
+import { signInOnAppleSheet, signInOnProviderPage } from "@/lib/provider-sign-in";
 import { createClient, createDetachedClient } from "@/lib/supabase/client";
 import { changePasswordSchema, credentialsSchema, emailSchema, newPasswordSchema } from "@/lib/validation";
+import { setMissingDisplayName } from "@/server/actions/profile";
 import { useTurnstile } from "./turnstile";
 
 /** The input as the schema takes it, or an Error saying what is wrong with it. */
@@ -31,6 +35,16 @@ const pageLeft = () =>
     window.addEventListener("pageshow", back, { once: true });
   });
 
+/** The user is signed in by now and can enter a name in settings, so a failure is only logged. */
+async function saveName(name: string) {
+  try {
+    const { error } = await setMissingDisplayName({ name });
+    if (error) console.warn("Couldn't save the name from Apple.", error);
+  } catch (error) {
+    console.warn("Couldn't save the name from Apple.", error);
+  }
+}
+
 /**
  * Auth state and actions for the whole app. `user` always comes from the
  * server (verified JWT claims, src/server/auth.ts), so the first render is
@@ -42,6 +56,9 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
   const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const { containerRef: captchaRef, getToken: getCaptchaToken } = useTurnstile(publicEnv.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+  const scheme = useApp()?.scheme;
+  const signInBrowser = usePlugin<SignInPlugin>("sign-in");
+  const appleSheet = usePlugin<AppleSignInPlugin>("apple-sign-in");
   const userId = initialUser?.id ?? null;
   const [moving, startMoving] = useTransition();
   const arrivals = useRef<(() => void)[]>([]);
@@ -60,10 +77,13 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
     [],
   );
 
+  /** Set during a sign-in that has more to do before the dashboard, which reads the name only once, may show. */
+  const finishing = useRef(false);
   useEffect(() => {
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
+      if (finishing.current) return;
       // Used only to notice a change; who the user is comes from the server.
       if ((event === "SIGNED_OUT" && userId) || (event === "SIGNED_IN" && session?.user.id !== userId)) {
         router.refresh();
@@ -76,12 +96,20 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
     () => ({
       user: initialUser,
 
-      async signInWithGoogle() {
-        const { error } = await supabase.auth.signInWithOAuth({
-          provider: "google",
-          options: { redirectTo: `${window.location.origin}/auth/callback` },
-        });
-        if (!error) await pageLeft();
+      async signInWithProvider(provider) {
+        if (provider === "apple" && appleSheet) {
+          finishing.current = true;
+          try {
+            const account = await signInOnAppleSheet(supabase.auth, appleSheet);
+            if (!account) return;
+            if (account.name) await saveName(account.name);
+          } finally {
+            finishing.current = false;
+          }
+          return arrive(() => router.refresh());
+        }
+        const app = signInBrowser && scheme ? { plugin: signInBrowser, scheme } : null;
+        if (await signInOnProviderPage(supabase.auth, provider, app)) await pageLeft();
       },
 
       async signInWithEmail(email, password) {
@@ -140,7 +168,7 @@ export function AuthProvider({ initialUser, children }: { initialUser: AuthUser 
         });
       },
     }),
-    [initialUser, supabase, router, getCaptchaToken, arrive],
+    [initialUser, supabase, router, getCaptchaToken, arrive, appleSheet, signInBrowser, scheme],
   );
 
   return (

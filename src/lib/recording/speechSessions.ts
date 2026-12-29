@@ -1,51 +1,28 @@
-// Which recording each session of the iOS app's speech plugin belongs to. The
-// plugin outlives the page and only knows its own sessions, so this is kept in
-// localStorage, where a page that loads later finds it.
+// Which recording a session of the iOS app's speech plugin belongs to. The app
+// keeps this with the session and each piece of its text, so it outlives the page.
 
 import type { FinalText, SpeechPlugin } from "@nextshell/speech/web";
 import type { PluginHandle } from "@nextshell/web";
+import { z } from "zod";
 import type { FinalChunk } from "@/lib/validation";
 import { elapsedSeconds } from "./transcriptBuffer";
 
-const KEY = "crab-speech-sessions";
-/** Enough for text that waited through many recordings; the oldest go first. */
-const MAX_SESSIONS = 50;
-
-export interface SpeechOwner {
-  recordingId: string;
+// The app may still hold what an older version of the site gave it.
+const ownerSchema = z.object({
+  recordingId: z.string(),
   /** The chunk index of the session's first text. */
-  firstChunkIndex: number;
+  firstChunkIndex: z.number(),
   /** When the session started, which its times count from. */
-  sessionMs: number;
+  sessionMs: z.number(),
   /** When the recording would have started had it never been interrupted. */
-  startMs: number;
-}
+  startMs: z.number(),
+});
 
-type Entry = [session: string, owner: SpeechOwner];
+/** Given to the plugin's `start` as the session's data. */
+export type SpeechOwner = z.infer<typeof ownerSchema>;
 
-/** Used too when storage is blocked. */
-let entries: Entry[] = [];
-
-function read(): Entry[] {
-  try {
-    entries = JSON.parse(localStorage.getItem(KEY) ?? "[]") as Entry[];
-  } catch (error) {
-    console.warn("Couldn't read the speech sessions.", error);
-  }
-  return entries;
-}
-
-export const speechSessions = {
-  get: (session: string): SpeechOwner | undefined => read().find(([id]) => id === session)?.[1],
-  set(session: string, owner: SpeechOwner) {
-    entries = [...read().filter(([id]) => id !== session), [session, owner] as Entry].slice(-MAX_SESSIONS);
-    try {
-      localStorage.setItem(KEY, JSON.stringify(entries));
-    } catch (error) {
-      console.warn("Couldn't remember the speech session.", error);
-    }
-  },
-};
+/** Whose a session, a piece of text or a gap is. Null if it doesn't say. */
+export const ownerOf = ({ data }: { data?: unknown }): SpeechOwner | null => ownerSchema.safeParse(data).data ?? null;
 
 /**
  * A piece of the plugin's text as a chunk. The same piece always gets the same
@@ -60,5 +37,5 @@ export function toChunk(owner: SpeechOwner, { index, text, start, end }: Pick<Fi
 /** The recording the app is transcribing right now, maybe started by a page that is gone. */
 export async function runningRecording(speech: PluginHandle<SpeechPlugin>): Promise<SpeechOwner | null> {
   const running = await speech.call("getSession");
-  return (running && speechSessions.get(running.session)) ?? null;
+  return running && ownerOf(running);
 }

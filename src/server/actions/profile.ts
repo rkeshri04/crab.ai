@@ -50,6 +50,21 @@ export async function setDisplayName(input: unknown): Promise<ActionResult<{ ful
   return saved ? { data: { fullName } } : { error: NAME_NOT_SAVED };
 }
 
+/** Names an account that has no name yet, with the one its sign-in gave. A name the user chose stays. */
+export async function setMissingDisplayName(input: unknown): Promise<ActionResult<null>> {
+  const auth = await authorize(displayNameSchema, input);
+  if (auth.error !== undefined) return { error: auth.error };
+
+  const supabase = await createClient();
+  // The sign-up trigger leaves it empty. Matching no row is fine: there is a name already.
+  const { error } = await supabase.from("profiles").update({ full_name: auth.input.name }).eq("id", auth.user.id).eq("full_name", "");
+  if (error) {
+    console.error("Failed to save the name of a new account", error);
+    return { error: NAME_NOT_SAVED };
+  }
+  return { data: null };
+}
+
 /**
  * Deletes the caller's account and everything in it, for good. Returns the ids
  * of the recordings that went, so the browser can drop its copies of them.

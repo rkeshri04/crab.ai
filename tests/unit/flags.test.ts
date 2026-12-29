@@ -1,11 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { isLectureRoutingDisabled, isPlanEnabled } from "@/lib/flags";
+import { isAppleSignInEnabled, isLectureRoutingDisabled, isPlanEnabled } from "@/lib/flags";
 
-describe("isPlanEnabled", () => {
+describe.each([
+  ["isPlanEnabled", isPlanEnabled],
+  ["isAppleSignInEnabled", isAppleSignInEnabled],
+])("%s", (_, isEnabled) => {
   it("is on only when set to true, in any case", () => {
-    expect(isPlanEnabled("TRUE")).toBe(true);
-    expect(isPlanEnabled(" true ")).toBe(true);
-    for (const off of [undefined, "", "false", "1", "yes"]) expect(isPlanEnabled(off)).toBe(false);
+    expect(isEnabled("TRUE")).toBe(true);
+    expect(isEnabled(" true ")).toBe(true);
+    for (const off of [undefined, "", "false", "1", "yes"]) expect(isEnabled(off)).toBe(false);
   });
 });
 

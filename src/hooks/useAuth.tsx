@@ -3,6 +3,7 @@
 import { createContext, useContext } from "react";
 import type { User } from "@supabase/supabase-js";
 import type { PasswordChanged } from "@/lib/passwords";
+import type { Provider } from "@/lib/provider-sign-in";
 
 /**
  * The signed-in user, as the UI needs it: built from verified JWT claims on
@@ -12,8 +13,12 @@ export type AuthUser = Pick<User, "id" | "email" | "user_metadata" | "app_metada
 
 export interface AuthContextType {
   user: AuthUser | null;
-  /** Resolves only once the browser has left for Google, so what started it stays busy. */
-  signInWithGoogle: () => Promise<void>;
+  /**
+   * Resolves only once this page has been left or the dashboard is on screen, so what
+   * started it stays busy, or if the user changed their mind in the iOS app. Throws an
+   * Error with a user-facing message when sign-in fails.
+   */
+  signInWithProvider: (provider: Provider) => Promise<void>;
   /** Resolves once the dashboard is on screen. Throws an Error with a user-facing message when sign-in fails. */
   signInWithEmail: (email: string, password: string) => Promise<void>;
   /** Throws an Error with a user-facing message when sign-up fails. */

@@ -111,6 +111,8 @@ additional_redirect_urls = [
   # OAuth and email-confirmation landing routes. Exact paths only.
   "http://127.0.0.1:3000/auth/callback", "http://127.0.0.1:3000/auth/confirm",
   "http://localhost:3000/auth/callback", "http://localhost:3000/auth/confirm",
+  # Back into the iOS app
+  "crabai://sign-in",
   # E2E test server
   "http://localhost:5179/auth/callback", "http://localhost:5179/auth/confirm",
 ]

@@ -9,18 +9,23 @@ const START = new Date("2026-12-23T10:00:00Z").getTime();
 /** The app's half. It outlives the pages in these tests, as it does on the phone. */
 function createApp() {
   let running: { session: string; startedAt: number; language: string; isMuted: boolean } | null = null;
-  let sessions = 0;
+  /** What each session belongs to, which the app also keeps with its text. */
+  const owners = new Map<string, unknown>();
   const handlers = new Map<string, Set<(data: unknown) => unknown>>();
-  const call = vi.fn(async (method: string, args?: { language?: string; isMuted?: boolean }) => {
-    if (method === "isSupported") return { isSupported: true, needsDownload: args!.language!.startsWith("de") };
+  const call = vi.fn(async (method: string, args?: { language?: string; isMuted?: boolean; data?: unknown }) => {
+    if (method === "getLanguages") {
+      const onPhone = ["en-US"];
+      return ["en-AU", "en-US", "de-AT", "de-DE"].map((language) => ({ language, isInstalled: onPhone.includes(language) }));
+    }
     if (method === "start") {
-      running = { session: `s${++sessions}`, startedAt: Date.now(), language: args!.language!, isMuted: false };
+      running = { session: `s${owners.size + 1}`, startedAt: Date.now(), language: args!.language!, isMuted: false };
+      owners.set(running.session, args!.data);
       return { session: running.session };
     }
     if (method === "stop") running = null;
     if (method === "setMuted") running!.isMuted = args!.isMuted!;
     if (method === "setLanguage") running!.language = args!.language!;
-    if (method === "getSession") return running && { ...running, elapsed: (Date.now() - running.startedAt) / 1000, problem: null };
+    if (method === "getSession") return running && { ...running, data: owners.get(running.session), elapsed: (Date.now() - running.startedAt) / 1000, problem: null };
   });
   const on = (event: string, handler: (data: unknown) => unknown) => {
     const all = handlers.get(event) ?? new Set();
@@ -30,7 +35,10 @@ function createApp() {
   return {
     speech: { call, on } as unknown as PluginHandle<SpeechPlugin>,
     call,
-    send: (event: string, data: unknown) => Promise.allSettled([...(handlers.get(event) ?? [])].map(async (handler) => handler(data))),
+    send: (event: string, piece: { session?: string; [field: string]: unknown }) => {
+      const data = { ...piece, data: owners.get(piece.session ?? "") };
+      return Promise.allSettled([...(handlers.get(event) ?? [])].map(async (handler) => handler(data)));
+    },
     mute: () => void (running!.isMuted = true),
   };
 }
@@ -60,10 +68,8 @@ const wait = (seconds: number) => vi.advanceTimersByTimeAsync(seconds * 1000);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: START });
-  const items = new Map<string, string>();
-  vi.stubGlobal("localStorage", { getItem: (key: string) => items.get(key) ?? null, setItem: (key: string, value: string) => items.set(key, value) });
   vi.stubGlobal("navigator", { languages: ["en-US"] });
-  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible", hidden: false }));
   vi.spyOn(console, "warn").mockImplementation(() => {});
   app = createApp();
   stored = new Map();
@@ -120,7 +126,7 @@ it("keeps the microphone while muted, and hears of muting on the Lock Screen", a
   expect(onMuted).toHaveBeenCalledExactlyOnceWith(true);
 });
 
-it("downloads a new language before using it, and stopping doesn't wait for that", async () => {
+it("downloads the default region of a new language before using it, and stopping doesn't wait for that", async () => {
   const { transcriber, onProblem } = open();
   await wait(1);
   void transcriber.changeLanguage("de");

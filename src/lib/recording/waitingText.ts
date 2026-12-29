@@ -4,7 +4,7 @@
 import type { SpeechPlugin } from "@nextshell/speech/web";
 import type { PluginHandle } from "@nextshell/web";
 import { localChunkStore } from "./indexedDb";
-import { speechSessions, toChunk } from "./speechSessions";
+import { ownerOf, toChunk } from "./speechSessions";
 
 /** Waiting text arrives in one go, so a pause this long means that was all. */
 const QUIET_MS = 500;
@@ -49,7 +49,7 @@ export function collectWaitingText(speech: PluginHandle<SpeechPlugin>, onStored:
         storing++;
         try {
           await checkOver(text.session);
-          const owner = speechSessions.get(text.session);
+          const owner = ownerOf(text);
           if (!owner) return console.warn("Dropped text of an unknown recording.");
           await localChunkStore(owner.recordingId).put(toChunk(owner, text));
           clearTimeout(notify);

@@ -3,6 +3,9 @@ import { defineShell } from "@nextshell/native/config";
 /** A second site the app can switch to (src/site.ts). Leave it unset for a release. */
 export const devUrl = process.env.EXPO_PUBLIC_DEV_URL || undefined;
 
+/** Apple's own sign-in sheet, which only a paid developer account can sign. Without it the app opens Apple's page. */
+export const hasAppleSheet = process.env.EXPO_PUBLIC_APPLE_SIGN_IN === "1";
+
 export default defineShell({
   name: "Crab.ai",
   url: "https://crabai-bay.vercel.app",

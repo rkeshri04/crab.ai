@@ -1,6 +1,6 @@
-import { getBackground } from "@nextshell/native/config";
+import { getBackground, getScheme } from "@nextshell/native/config";
 import type { ExpoConfig } from "expo/config";
-import shell, { devUrl } from "./shell.config.ts";
+import shell, { devUrl, hasAppleSheet } from "./shell.config.ts";
 
 // Plain HTTP is only allowed when the app is built with a local http:// address to switch to.
 const isLocalHttp = devUrl !== undefined && devUrl.startsWith("http://");
@@ -10,12 +10,13 @@ const id = "com.rishabhkeshri.crabai";
 export default {
   name: shell.name,
   slug: "crabai",
-  scheme: "crabai",
+  scheme: getScheme(shell),
   version: "1.0.0",
   icon: "./assets/icon.png",
   userInterfaceStyle: "automatic",
   ios: {
     bundleIdentifier: id,
+    usesAppleSignIn: hasAppleSheet,
     infoPlist: {
       // The status bar follows the site's theme, which the user can set apart from the phone's.
       UIViewControllerBasedStatusBarAppearance: true,

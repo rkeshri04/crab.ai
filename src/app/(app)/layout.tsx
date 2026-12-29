@@ -6,6 +6,7 @@ import { UserDataProvider } from "@/components/data/UserDataProvider";
 import { AppShell } from "@/components/layout/AppShell";
 import { NavigationProvider } from "@/components/layout/NavigationProvider";
 import { LandingPage } from "@/components/landing/LandingPage";
+import { isAppleSignInEnabled } from "@/lib/flags";
 import { LAYOUT_COOKIE, parseLayout } from "@/lib/layout-preference";
 import { getCurrentUser } from "@/server/auth";
 import { loadChats, loadDashboard, loadProfile } from "@/server/queries";
@@ -30,7 +31,7 @@ export const maxDuration = 300;
  */
 export default async function AppGroupLayout({ children }: { children: React.ReactNode }) {
   const user = await getCurrentUser();
-  if (!user) return <LandingPage />;
+  if (!user) return <LandingPage showApple={isAppleSignInEnabled(process.env.enable_apple_sign_in)} />;
 
   const [dashboard, chats, settings] = await Promise.all([loadDashboard(), loadChats(), loadProfile()]);
   const layout = parseLayout((await cookies()).get(LAYOUT_COOKIE)?.value);

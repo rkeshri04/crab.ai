@@ -5,7 +5,7 @@ import { ChangePasswordDialog, type PasswordChange } from "@/components/settings
 import { PasswordSettings } from "@/components/settings/PasswordSettings";
 import { UNREACHABLE } from "@/hooks/use-submit";
 import { useAuth } from "@/hooks/useAuth";
-import { describePasswordChanged, hasPassword } from "@/lib/passwords";
+import { describePasswordChanged, passwordlessProviders } from "@/lib/passwords";
 
 const NOTHING = { progress: "", error: "" };
 
@@ -50,7 +50,7 @@ export function PasswordSection() {
   return (
     <>
       <PasswordSettings
-        hasPassword={hasPassword(user?.app_metadata)}
+        signsInWith={passwordlessProviders(user?.app_metadata)}
         status={status}
         changeButtonRef={changeButton}
         onChange={open}

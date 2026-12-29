@@ -13,10 +13,15 @@ export interface PasswordChanged {
   otherDevicesSignedOut: boolean;
 }
 
-/** False for an account that only signs in with Google, which has no password to change. */
-export function hasPassword(appMetadata: { provider?: string; providers?: string[] } | undefined): boolean {
-  const providers = appMetadata?.providers ?? [appMetadata?.provider];
-  return providers.includes("email") || !providers.includes("google");
+type AppMetadata = { provider?: string; providers?: string[] } | undefined;
+
+const PROVIDER_NAMES: Record<string, string> = { google: "Google", apple: "Apple" };
+
+/** Name what an account without a password signs in with, such as "Google or Apple". Null if it has a password. */
+export function passwordlessProviders(appMetadata: AppMetadata): string | null {
+  const providers = appMetadata?.providers ?? [appMetadata?.provider ?? "email"];
+  if (providers.includes("email")) return null;
+  return providers.flatMap((provider) => PROVIDER_NAMES[provider] ?? []).join(" or ") || null;
 }
 
 /** Sets the signed-in user's password and ends their other sessions. Throws with the reason it couldn't. */
@@ -42,7 +47,7 @@ export async function replacePassword(
   return setPassword(auth, input.password);
 }
 
-export const GOOGLE_ONLY = "This account signs in with Google, so it has no password to reset. Use Continue with Google.";
+const noPassword = (providers: string) => `This account signs in with ${providers}, so it has no password to reset. Use Continue with ${providers}.`;
 const LINK_SPENT = "This link has expired or was already used. Ask for a new one with Forgot password?";
 
 type ResetAuth = Pick<SupabaseClient["auth"], "verifyOtp" | "updateUser" | "signOut">;
@@ -55,7 +60,7 @@ type ResetAuth = Pick<SupabaseClient["auth"], "verifyOtp" | "updateUser" | "sign
  */
 export function passwordReset(auth: ResetAuth, tokenHash: string) {
   // A token works once, so a refused password is retried without it.
-  let user: { id: string; app_metadata: Parameters<typeof hasPassword>[0] } | null = null;
+  let user: { id: string; app_metadata: AppMetadata } | null = null;
 
   return async (password: string): Promise<PasswordChanged & { userId: string }> => {
     if (!user) {
@@ -64,10 +69,11 @@ export function passwordReset(auth: ResetAuth, tokenHash: string) {
       if (!data.user) throw new Error(LINK_SPENT);
       user = data.user;
     }
-    // Supabase would add a password to a Google account; the app doesn't offer that.
-    if (!hasPassword(user.app_metadata)) {
+    // Supabase would add a password to a Google or Apple account; the app doesn't offer that.
+    const providers = passwordlessProviders(user.app_metadata);
+    if (providers) {
       await auth.signOut({ scope: "local" });
-      throw new Error(GOOGLE_ONLY);
+      throw new Error(noPassword(providers));
     }
     const { error } = await auth.updateUser({ password });
     if (error) throw new Error(error.message);

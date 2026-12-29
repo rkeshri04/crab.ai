@@ -11,7 +11,7 @@ const rpc = vi.fn();
 vi.mock("server-only", () => ({}));
 vi.mock("@/server/auth", () => ({ getCurrentUser }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ from, rpc }) }));
-const { deleteAccount, setDefaultLanguage, setDisplayName } = await import("@/server/actions/profile");
+const { deleteAccount, setDefaultLanguage, setDisplayName, setMissingDisplayName } = await import("@/server/actions/profile");
 const { SIGNED_OUT } = await import("@/server/actions/result");
 
 const NOT_SAVED = "Couldn't save your default language. Try again.";
@@ -97,6 +97,30 @@ describe("setDisplayName", () => {
   ])("doesn't claim to have saved when %s", async (_, answer) => {
     maybeSingle.mockResolvedValue(answer);
     expect(await setDisplayName({ name: "Ada" })).toEqual({ error: NAME_NOT_SAVED });
+  });
+});
+
+describe("setMissingDisplayName", () => {
+  const eqName = vi.fn();
+  beforeEach(() => {
+    eqName.mockResolvedValue({ error: null });
+    eq.mockReturnValueOnce({ select, eq: eqName } as unknown as ReturnType<typeof eq>);
+  });
+  afterEach(() => void eq.mockReset().mockImplementation(() => ({ select })));
+
+  it("names only the caller's own profile, and only while it has no name", async () => {
+    expect(await setMissingDisplayName({ name: " Ada Lovelace " })).toEqual({ data: null });
+    expect(update).toHaveBeenCalledExactlyOnceWith({ full_name: "Ada Lovelace" });
+    expect(eq).toHaveBeenCalledExactlyOnceWith("id", "user");
+    expect(eqName).toHaveBeenCalledExactlyOnceWith("full_name", "");
+  });
+
+  it("does nothing when signed out, and says so when the database fails", async () => {
+    eqName.mockResolvedValue({ error: { code: "23514" } });
+    expect(await setMissingDisplayName({ name: "Ada" })).toEqual({ error: "Couldn't save your name. Try again." });
+    getCurrentUser.mockResolvedValue(null);
+    expect(await setMissingDisplayName({ name: "Ada" })).toEqual({ error: SIGNED_OUT });
+    expect(from).toHaveBeenCalledTimes(1);
   });
 });
 

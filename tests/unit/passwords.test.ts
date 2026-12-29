@@ -3,8 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UNREACHABLE } from "@/hooks/use-submit";
 import {
   describePasswordChanged,
-  GOOGLE_ONLY,
-  hasPassword,
+  passwordlessProviders,
   passwordReset,
   publicResetError,
   replacePassword,
@@ -87,11 +86,14 @@ describe("passwordReset", () => {
     expect(verifyOtp).toHaveBeenCalledTimes(1);
   });
 
-  it("gives a Google account no password, however often it is asked", async () => {
-    verifyOtp.mockResolvedValue(account(["google"]));
+  it.each([
+    ["google", "This account signs in with Google"],
+    ["apple", "This account signs in with Apple"],
+  ])("gives a %s account no password, however often it is asked", async (provider, refusal) => {
+    verifyOtp.mockResolvedValue(account([provider]));
     const reset = passwordReset(detached, "abc");
-    await expect(reset("New-password-1")).rejects.toThrow(GOOGLE_ONLY);
-    await expect(reset("New-password-1")).rejects.toThrow(GOOGLE_ONLY);
+    await expect(reset("New-password-1")).rejects.toThrow(refusal);
+    await expect(reset("New-password-1")).rejects.toThrow(refusal);
     expect(updateUser).not.toHaveBeenCalled();
     expect(signOut).toHaveBeenCalledWith({ scope: "local" });
   });
@@ -124,14 +126,18 @@ describe("the new password fields", () => {
   });
 });
 
-describe("hasPassword", () => {
-  it("is false only for an account that signs in with Google alone", () => {
-    expect(hasPassword({ provider: "google", providers: ["google"] })).toBe(false);
-    expect(hasPassword({ provider: "google" })).toBe(false);
-    expect(hasPassword({ provider: "email", providers: ["email"] })).toBe(true);
-    expect(hasPassword({ provider: "google", providers: ["google", "email"] })).toBe(true);
-    expect(hasPassword({})).toBe(true);
-    expect(hasPassword(undefined)).toBe(true);
+describe("passwordlessProviders", () => {
+  it("names what an account without a password signs in with", () => {
+    expect(passwordlessProviders({ provider: "google", providers: ["google"] })).toBe("Google");
+    expect(passwordlessProviders({ provider: "google" })).toBe("Google");
+    expect(passwordlessProviders({ provider: "apple", providers: ["apple"] })).toBe("Apple");
+    expect(passwordlessProviders({ provider: "google", providers: ["google", "apple"] })).toBe("Google or Apple");
+  });
+
+  it("is null for an account that has a password, or doesn't say", () => {
+    for (const metadata of [{ provider: "email", providers: ["email"] }, { provider: "apple", providers: ["apple", "email"] }, {}, undefined]) {
+      expect(passwordlessProviders(metadata)).toBeNull();
+    }
   });
 });
 

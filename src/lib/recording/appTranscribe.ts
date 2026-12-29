@@ -2,14 +2,14 @@
 // locked. The page may sleep or even be replaced meanwhile: the plugin's session
 // carries on, and what it heard waits in the app until a page has stored it.
 
-import type { FinalText, SpeechPlugin, SpeechGap, SpeechProblem as PluginProblem, SpeechSession } from "@nextshell/speech/web";
+import { downloadLanguage, type FinalText, type SpeechGap, type SpeechPlugin, type SpeechProblem as PluginProblem, type SpeechSession } from "@nextshell/speech/web";
 import type { PluginHandle } from "@nextshell/web";
 import { joinTranscript } from "@/lib/transcript";
 import { RESUME_INDEX_GAP, type FinalChunk } from "@/lib/validation";
-import { appLocale, downloadAppLanguage } from "./appLanguage";
+import { appLanguage } from "./appLanguage";
 import type { GapCause } from "./gap";
 import { MIN_OUTAGE_MS, type LiveLanguage, type SpeechProblem, type Transcriber } from "./handleLiveTranscribe";
-import { speechSessions, toChunk, type SpeechOwner } from "./speechSessions";
+import { ownerOf, toChunk, type SpeechOwner } from "./speechSessions";
 
 const FLUSH_INTERVAL_MS = 5_000;
 export const RETRY_START_MS = 5_000;
@@ -87,20 +87,17 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
     });
   }
 
-  let beginning: Promise<void> = Promise.resolve();
   let saving: Promise<unknown> = Promise.resolve();
 
   /** Throws for another recording's text, which then stays in the app for recovery. */
-  async function ownerOf(name: string): Promise<SpeechOwner> {
-    // Words can arrive before the page has noted whose session it is.
-    if (!speechSessions.get(name)) await beginning;
-    const owner = speechSessions.get(name);
+  function requireOwn(piece: { data?: unknown }): SpeechOwner {
+    const owner = ownerOf(piece);
     if (owner?.recordingId !== recordingId) throw new Error("This text belongs to another recording.");
     return owner;
   }
 
   async function keep(text: FinalText) {
-    const chunk = toChunk(await ownerOf(text.session), text);
+    const chunk = toChunk(requireOwn(text), text);
     interim = "";
     if (chunk.chunk_index > lastEarlier) chunks.set(chunk.chunk_index, chunk);
     showTranscript();
@@ -119,8 +116,9 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
       saving = Promise.all([saving, kept.catch(() => {})]);
       return kept;
     }),
-    speech.on("gap", async ({ session: name, start, end, reason }) => {
-      const { sessionMs } = await ownerOf(name);
+    speech.on("gap", (gap) => {
+      const { sessionMs } = requireOwn(gap);
+      const { start, end, reason } = gap;
       if (reason === "language" || (end - start) * 1000 < MIN_OUTAGE_MS) return;
       onGap(GAP_CAUSES[reason], sessionMs + start * 1000, sessionMs + end * 1000);
     }),
@@ -164,7 +162,7 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
     if (stopped) return;
     try {
       const running = await speech.call("getSession");
-      const owner = running && speechSessions.get(running.session);
+      const owner = running && ownerOf(running);
       if (running && owner?.recordingId === recordingId) {
         firstUsed = owner.firstChunkIndex;
         setOwnProblem(null);
@@ -173,19 +171,12 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
       } else {
         // Left behind by a page that is gone. Its text waits in the app for recovery.
         if (running) await speech.call("stop");
-        const found = await appLocale(speech, language);
+        const found = await appLanguage(speech, language);
         if (!found || found.needsDownload) return setOwnProblem("language");
-        await speech.call("start", { language: found.locale });
-        const started = await speech.call("getSession");
-        if (!started) throw new Error("The session ended at once.");
-        firstUsed = nextFirstIndex();
-        speechSessions.set(started.session, {
-          recordingId,
-          firstChunkIndex: firstUsed,
-          sessionMs: Date.now() - started.elapsed * 1000,
-          startMs,
-        });
-        session = started.session;
+        const firstChunkIndex = nextFirstIndex();
+        const data: SpeechOwner = { recordingId, firstChunkIndex, sessionMs: Date.now(), startMs };
+        ({ session } = await speech.call("start", { language: found.language, data }));
+        firstUsed = firstChunkIndex;
         pluginProblem = null;
         setOwnProblem(null);
         if (muted) await sendMuted(true);
@@ -199,7 +190,7 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
     }
   }
 
-  const start = () => change(() => (beginning = begin()));
+  const start = () => change(begin);
 
   function retry() {
     if (stopped) return;
@@ -212,7 +203,7 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
     if (stopped) return;
     if (!session) return void start();
     const wanted = language;
-    const found = await appLocale(speech, wanted);
+    const found = await appLanguage(speech, wanted);
     if (!found || found.needsDownload) {
       // The language before would only turn the new one into nonsense.
       await sendMuted(true);
@@ -220,7 +211,7 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
       if (!found) return;
       try {
         const cancelled = new Promise<"cancelled">((resolve) => (cancelDownload = () => resolve("cancelled")));
-        if ((await Promise.race([downloadAppLanguage(speech, found.locale), cancelled])) === "cancelled") return;
+        if ((await Promise.race([downloadLanguage(speech, found.language), cancelled])) === "cancelled") return;
       } catch (error) {
         console.warn("Couldn't download the language.", error);
         return setOwnProblem("language");
@@ -228,7 +219,7 @@ export function appTranscribe(options: AppTranscribeOptions): Transcriber {
         cancelDownload = null;
       }
     }
-    await speech.call("setLanguage", { language: found.locale });
+    await speech.call("setLanguage", { language: found.language });
     await sendMuted(muted);
     setOwnProblem(null);
   }

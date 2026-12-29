@@ -1,13 +1,13 @@
 import { useRef, useState } from "react";
-import type { SpeechPlugin } from "@nextshell/speech/web";
+import { downloadLanguage, type SpeechPlugin } from "@nextshell/speech/web";
 import { usePlugin } from "@nextshell/web";
-import { appLocale, downloadAppLanguage } from "./appLanguage";
+import { appLanguage } from "./appLanguage";
 import type { LiveLanguage } from "./speechApi";
 
 /** Asks, in the iOS app, about downloading a language the phone doesn't have yet. */
 export function useAppSpeechOffer() {
   const speech = usePlugin<SpeechPlugin>("speech");
-  const [asking, setAsking] = useState<{ language: LiveLanguage; locale: string } | null>(null);
+  const [asking, setAsking] = useState<{ language: LiveLanguage; download: string } | null>(null);
   /** From 0 to 1 while downloading. */
   const [progress, setProgress] = useState<number | null>(null);
   const [failed, setFailed] = useState(false);
@@ -26,11 +26,11 @@ export function useAppSpeechOffer() {
     async prepare(language: LiveLanguage): Promise<boolean> {
       if (!speech) return false;
       try {
-        const found = await appLocale(speech, language);
+        const found = await appLanguage(speech, language);
         if (!found?.needsDownload) return found !== null;
         return await new Promise<boolean>((resolve) => {
           answer.current = resolve;
-          setAsking({ language, locale: found.locale });
+          setAsking({ language, download: found.language });
         });
       } catch (error) {
         console.warn("Couldn't ask the app about speech.", error);
@@ -47,7 +47,7 @@ export function useAppSpeechOffer() {
         setFailed(false);
         setProgress(0);
         try {
-          await downloadAppLanguage(speech, asking.locale, setProgress);
+          await downloadLanguage(speech, asking.download, setProgress);
           // Unless the user went on without it.
           if (wanted === answer.current) finish(true);
         } catch (error) {

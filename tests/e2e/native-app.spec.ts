@@ -38,6 +38,7 @@ test("signed out, the form fits the first screen and asks for a saved password",
   await expect.poll(async () => (await sent(page, "session")).at(-1)).toMatchObject({ signedIn: false });
   await expect(page.getByRole("heading", { name: "Welcome to Crab.ai" })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("link", { name: "Privacy Policy" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByPlaceholder("Email")).toHaveAttribute("autocomplete", "username");
   await expect(page.getByPlaceholder("Password")).toHaveAttribute("autocomplete", "current-password");

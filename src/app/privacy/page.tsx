@@ -17,7 +17,7 @@ const SECTIONS: LegalSection[] = [
     title: "Information we collect",
     body: [
       [
-        "Account information: your email address, your name if you give one at sign-up or set one in settings, and, if you sign in with Google, your name and profile picture.",
+        "Account information: your email address, your name if you give one at sign-up or set one in settings, and, if you sign in with Google or Apple, your name and, from Google, your profile picture. With Apple you can choose to hide your email address from us.",
         "Content:transcripts, the moments you mark in a recording, notes, folders, and messages you send to the AI assistant.",
         "Planner items: the exams, quizzes, assignments, class preparation and exam hints found in your transcripts, each with the words it was found in, and the items you add yourself with your notes.",
         "Usage information: basic technical data such as browser type, device information, and pages visited.",
