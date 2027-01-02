@@ -102,11 +102,12 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
             </div>
 
             <div className="space-y-2">
-              <Label>Spoken Language</Label>
+              <Label id="spoken-language">Spoken Language</Label>
               <p className="text-xs text-muted-foreground">
                 Select the language being spoken for better accuracy.
               </p>
-              <div className="flex flex-wrap gap-2 mt-3">
+              {/* One row of equal cells, so that no language is left on a line of its own. */}
+              <div role="group" aria-labelledby="spoken-language" className="!mt-3 grid auto-cols-fr grid-flow-col gap-1 rounded-lg border border-border p-1">
                 {LANGUAGES.map((lang) => (
                   <button
                     key={lang.code}
@@ -114,14 +115,13 @@ export function NewRecordingModal({ open, onClose, folderTree, currentFolderId, 
                     onClick={() => setChosenLanguage(lang.code)}
                     aria-pressed={language === lang.code}
                     className={cn(
-                      "px-4 py-2 rounded-lg border text-sm font-medium transition-all",
+                      "rounded-md border py-2 text-xs font-medium transition-all sm:text-sm",
                       language === lang.code
                         ? "border-primary bg-primary/10 text-primary"
-                        : "border-border bg-background text-foreground hover:border-primary/50"
+                        : "border-transparent text-foreground hover:border-primary/50"
                     )}
                   >
                     {lang.label}
-                    {language === lang.code && " ✓"}
                   </button>
                 ))}
               </div>

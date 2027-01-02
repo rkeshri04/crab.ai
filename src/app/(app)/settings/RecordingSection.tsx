@@ -1,10 +1,13 @@
 "use client";
 
+import { useNative } from "@nextshell/web";
 import { useRef, useState } from "react";
 import { RecordingSettings } from "@/components/settings/RecordingSettings";
 import type { SaveState } from "@/components/settings/SaveStatus";
+import { TranscriptionSetting } from "@/components/settings/TranscriptionSetting";
 import { useUserData } from "@/context/UserDataContext";
 import { UNREACHABLE } from "@/hooks/use-submit";
+import { useTranscriptionSetting } from "@/lib/transcription/useTranscriptionSetting";
 import { DEFAULT_LANGUAGE } from "@/lib/utils";
 import { setDefaultLanguage } from "@/server/actions/profile";
 
@@ -14,6 +17,7 @@ export function RecordingSection() {
   // The choice on its way to the account, shown until the answer is in.
   const [chosen, setChosen] = useState<string | null>(null);
   const latest = useRef(0);
+  const transcription = useTranscriptionSetting(useNative());
 
   const choose = async (language: string) => {
     const attempt = ++latest.current;
@@ -36,5 +40,24 @@ export function RecordingSection() {
     setSave(error === undefined ? { status: "saved" } : { status: "failed", error });
   };
 
-  return <RecordingSettings language={chosen ?? profile?.defaultLanguage ?? DEFAULT_LANGUAGE} save={save} onLanguageChange={choose} />;
+  return (
+    <RecordingSettings
+      language={chosen ?? profile?.defaultLanguage ?? DEFAULT_LANGUAGE}
+      save={save}
+      onLanguageChange={choose}
+      transcription={
+        transcription.state !== "hidden" && (
+          <TranscriptionSetting
+            state={transcription.state}
+            onChoose={transcription.choose}
+            onDownload={transcription.download}
+            onCancel={transcription.cancel}
+            onRemove={transcription.remove}
+            onCheckAgain={transcription.checkAgain}
+            onRetry={transcription.retry}
+          />
+        )
+      }
+    />
+  );
 }

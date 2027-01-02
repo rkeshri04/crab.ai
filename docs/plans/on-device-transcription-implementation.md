@@ -1,17 +1,18 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phase 2 built, not done.** Every measured limit is met; the owner's check [by hand](#by-hand-owner) is still to be done.
+Status: **phases 2 and 3 built; phase 4 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | [Model files and configuration](#phase-1-model-files-and-configuration) | done |
-| 2 | [The engine](#phase-2-the-engine) | built; check by hand to be done |
-| 3 | [The setting](#phase-3-the-setting) | not started |
+| 2 | [The engine](#phase-2-the-engine) | built; hand check in phase 9 |
+| 3 | [The setting](#phase-3-the-setting) | built; screenshots and hand check in phase 9 |
 | 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | not started |
 | 5 | [Recording with it](#phase-5-recording-with-it) | not started |
 | 6 | [Live draft](#phase-6-live-draft) | not started |
-| 7 | [Spanish, other browsers and release](#phase-7-spanish-other-browsers-and-release) | not started |
+| 7 | [Spanish](#phase-7-spanish) | not started |
 | 8 | [Stop & Save in the browser's recognition](#phase-8-stop--save-in-the-browsers-recognition) | not started |
+| 9 | [Checks, baselines and release](#phase-9-checks-baselines-and-release) | not started; only when the owner says so |
 
 Goal: in Settings → Recording, a laptop user can choose a more accurate speech model
 (Whisper large-v3-turbo) that is downloaded once and runs in their browser. The browser's
@@ -47,6 +48,12 @@ one before it is done. Then:
 **Owner only.** Ask, and wait for the answer: adding the dependency (phase 1), uploading the model
 or creating a bucket, deploying, committing, new screenshot baselines, real-browser checks marked *owner*.
 
+**Left for [phase 9](#phase-9-checks-baselines-and-release), in every phase.** Hand checks (all marked *owner*
+in a browser), new screenshot baselines and the full test run. Don't ask for them earlier, and don't start phase 9
+until the owner says so. A phase counts as done, and the next may start, once the rest of its **Done when** list
+passes. Where a screen changes, note which screenshots differ in the phase's **Result**. A *Stop if* that needs a
+hand check is judged in phase 9.
+
 ## Words used here
 
 | Word | Meaning |
@@ -67,7 +74,7 @@ or creating a bucket, deploying, committing, new screenshot baselines, real-brow
 | 4 | Languages | English and Spanish. Others use the browser's recognition, also when switched to during a recording. Spanish needs no other model, but is switched on only in phase 7. |
 | 5 | Default | The browser's recognition. Nothing is downloaded before the user clicks Download. |
 | 6 | Where the choice is kept | `localStorage` on that laptop, not the account: the model is on that laptop only. No database change in any phase. |
-| 7 | The switch for us | `NEXT_PUBLIC_SPEECH_MODEL_URL`. Unset, the setting isn't shown, the security policy is exactly today's and nothing changes for users. It stays unset in production until phase 7. |
+| 7 | The switch for us | `NEXT_PUBLIC_SPEECH_MODEL_URL`. Unset, the setting isn't shown, the security policy is exactly today's and nothing changes for users. It stays unset in production until phase 9. |
 | 8 | Hosting | While building, a local server. For release, Cloudflare R2 (*owner*). Never Vercel or the git repository. |
 | 9 | Audio | In memory only, and dropped once its piece has text. Never written to disk, uploaded or logged. |
 | 10 | Saving text | Each piece is saved **once**, as one chunk, when its text is final. Saved chunks are never rewritten. |
@@ -294,18 +301,20 @@ Until phase 5 the choice has no effect on recordings. That is fine, because the 
 | `src/lib/transcription/useTranscriptionSetting.ts` | Connects it to the engine. |
 | `src/components/settings/TranscriptionSetting.tsx` | The row, presentational, under "Default language". |
 
-The row is titled **Transcription**, with a `Select` of **Browser default** and **More accurate**:
+The setting is titled **Transcription** and shows both choices as radio options, **Browser default** ("Works right
+away. Nothing to download.") and **More accurate**. The selected one is what recordings use. The state, its words and
+its buttons are inside **More accurate**:
 
-| State | Description | Controls |
-| --- | --- | --- |
-| Default | Works right away. Nothing to download. | the select |
-| Chosen, not downloaded | Runs on this laptop, in English. A 570 MB download; 16 GB of memory recommended. | Download |
-| Downloading | 120 of 570 MB | progress bar, Cancel |
-| Checking | Checking how fast this laptop is… | none |
-| Ready | Ready on this laptop. | Remove download |
-| Too slow | This laptop is too slow to keep up with speech, so recordings use the browser default. | Remove download, Check again |
-| Failed | What went wrong, in words for each error of phase 2 | Try again |
-| Not supported | The reason from `deviceSupport()` in plain words | "More accurate" is disabled |
+| State | Description | Buttons | More accurate |
+| --- | --- | --- | --- |
+| Not downloaded | Runs on this laptop, in English. A 570 MB download; 16 GB of memory recommended. | Download | disabled |
+| Downloaded, not chosen | Downloaded. Runs on this laptop, in English. | Remove download | can be selected |
+| Downloading | 120 of 570 MB, and a progress bar | Cancel | disabled |
+| Checking | Checking how fast this laptop is… | none | not yet selected |
+| Ready | Ready on this laptop. | Remove download | selected |
+| Too slow | This laptop is too slow to keep up with speech, so recordings use the browser default. | Remove download, Check again | disabled |
+| Failed | What went wrong, in words for each error of phase 2 | Try again | disabled |
+| Not supported | The reason from `deviceSupport()` in plain words | none | disabled |
 
 - `"accurate"` is stored only once the state is **Ready**. Too slow, failed and removed store the default.
 - **Too slow** means over **6,000 ms** in [the speed check](#the-speed-check).
@@ -326,7 +335,18 @@ The row is titled **Transcription**, with a `Select` of **Browser default** and 
 - [ ] The Settings screenshots: follow rule 6 in `CLAUDE.md`, show the owner the new row, and wait for a yes before taking a baseline.
 - [ ] *Owner:* in real Chrome, with the local server running: download, ready, reload, still ready, remove.
 
-**Result:** —
+**Result:** built on 2027-01-02.
+
+- The new browser spec and `settings.spec.ts` pass on desktop.
+- Screenshots: no baseline taken. With `NEXT_PUBLIC_SPEECH_MODEL_URL` now set for the browser tests, the
+  Settings screenshot gains the row (81 px on desktop, more on mobile), reading "This browser can't run
+  the more accurate model.", as the tests run without graphics. A pixel check showed nothing else changes.
+- The row has since become two radio options, so its height differs from the figures above.
+- `modal-new-recording` also differs on both sizes: the languages are one row. A pixel check showed the
+  rest of the dialog unchanged, only moved with its height. No baseline taken.
+- The mobile Settings screenshot already fails without this work: 2,092 px high against the baseline's 2,078 px.
+- With the address unset, desktop Settings matches its baseline exactly.
+- Not run: real Chrome with the real model (*owner*).
 
 ---
 
@@ -451,32 +471,10 @@ never works; browser tests for the draft being replaced and for a failed piece k
 
 ---
 
-## Phase 7: Spanish, other browsers and release
+## Phase 7: Spanish
 
-**Spanish.** Add two clips to the evaluation, clear and noisy, of a Spanish speaker with captions written by a person.
+Add two clips to the evaluation, clear and noisy, of a Spanish speaker with captions written by a person.
 Ask the owner to agree on the source. Spanish is offered only if the clear clip has at most **8%** word errors. Otherwise it stays off.
-
-**Real checks**, mostly *owner*. Write the steps, then fill in the table:
-
-| Check | Chrome | Firefox | Safari | Windows |
-| --- | --- | --- | --- | --- |
-| Download, reload, still ready | | | | |
-| 60 minutes: text keeps up, memory doesn't grow by over 500 MB | | | | |
-| The tab hidden for 10 minutes | | | | |
-| The laptop asleep for 2 minutes | | | | |
-| Unplugged from power | | | | |
-| An 8 GB laptop: loads and records 10 minutes | | | | |
-| A real classroom | | | | |
-
-A browser that fails is ruled out in `deviceSupport()` with its own reason and test. If 8 GB fails, the
-description says "needs", not "recommended", and the owner decides what else to do.
-
-**Release**
-
-1. *Owner:* create an R2 bucket with a public address, allow GET from our site in its CORS rules, and upload the folder with a long `Cache-Control`. Check R2's current free limits first.
-2. Update the privacy page (the model runs on the laptop, audio stays in memory), `docs/agents/recording.md` (split it if it goes over about 250 lines), `settings-theme.md`, `index.md`, and `docs/architecture.md`, as this is a major piece.
-3. Suggest the full `pnpm e2e` to the owner.
-4. *Owner:* set the variable in production and deploy. Unsetting it takes the feature back at once: recordings then start as today.
 
 **Result:** —
 
@@ -494,6 +492,49 @@ Runs of 90 s in Chrome kept up too. **It hasn't been seen with a real microphone
 1. *Owner:* in real Chrome, record a talk played aloud for 5 minutes. Note how many seconds the text is behind, and whether the last sentence is saved.
 2. **If it keeps up, change nothing.** Write the result here and close the phase.
 3. If it doesn't: on Stop & Save, keep the recognizer running while results still arrive, and stop it once none has come for 3 s. Show "Finishing your transcript…" and **Save without the rest**. Calling `stop()` first doesn't help: Chrome then drops what it hasn't reached. The microphone stays open meanwhile, so say so on screen, and fix the recording's length at the moment of the press. Plan the details with the owner first.
+
+**Result:** —
+
+---
+
+## Phase 9: checks, baselines and release
+
+Last, and only when the owner says so.
+
+**1. Hand checks**, all *owner*. Write the steps for each, then record what was seen:
+
+- Phase 2: the evaluation page transcribes a clip in Firefox and in Safari ([steps](#by-hand-owner)).
+- Phase 3: in real Chrome with the local server, download, ready, reload, still ready, remove.
+- Phase 5: record 5 minutes of a talk played aloud, press Stop & Save right after a sentence, and check that it is there.
+- Phase 6: 5 minutes in real Chrome and in Firefox, with a way to read how far behind the engine was.
+- Phase 8: its step 1, then its step 2 or 3.
+- Android with **Desktop site** on is offered the model, as it looks like Linux. Rule it out in `deviceSupport()`.
+
+**2. Real use**, mostly *owner*. Write the steps, then fill in the table:
+
+| Check | Chrome | Firefox | Safari | Windows |
+| --- | --- | --- | --- | --- |
+| Download, reload, still ready | | | | |
+| 60 minutes: text keeps up, memory doesn't grow by over 500 MB | | | | |
+| The tab hidden for 10 minutes | | | | |
+| The laptop asleep for 2 minutes | | | | |
+| Unplugged from power | | | | |
+| An 8 GB laptop: loads and records 10 minutes | | | | |
+| A real classroom | | | | |
+
+A browser that fails is ruled out in `deviceSupport()` with its own reason and test. If 8 GB fails, the
+description says "needs", not "recommended", and the owner decides what else to do.
+
+**3. Screenshots and the full run.** Follow rule 6 in `CLAUDE.md` for every screenshot the phases noted, and take
+baselines only after the owner's yes. Then `pnpm eval:transcription`, the full verification, `pnpm e2e` and
+`pnpm e2e:app`.
+
+**4. Release**
+
+1. *Owner:* create an R2 bucket with a public address, allow GET from our site in its CORS rules, and upload the folder with a long `Cache-Control`. Check R2's current free limits first.
+2. Update the privacy page (the model runs on the laptop, audio stays in memory), `docs/agents/recording.md` (split it if it goes over about 250 lines), `settings-theme.md`, `index.md`, and `docs/architecture.md`, as this is a major piece.
+3. Suggest the full `pnpm e2e` to the owner.
+4. *Owner:* set the variable in production and deploy. Unsetting it takes the feature back at once: recordings then start as today.
 
 **Result:** —
 

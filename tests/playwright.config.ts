@@ -71,6 +71,8 @@ export default defineConfig({
         CRAB_AI_WORKER_SECRET: AI_STUB_SECRET,
         // A few short lectures stand in for a library too long for one question, so the chat has to choose.
         CRAB_CHAT_BUDGET: "24000",
+        // Offers accurate transcription. Nothing listens here: the specs that download answer it themselves.
+        NEXT_PUBLIC_SPEECH_MODEL_URL: "http://127.0.0.1:4521",
       },
       url: `http://localhost:${PORT}`,
       reuseExistingServer: false,
