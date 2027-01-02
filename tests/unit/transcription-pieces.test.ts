@@ -43,6 +43,15 @@ describe("cutting into pieces", () => {
     expect(cut(join(room(), tone(39))).every((piece) => piece.samples.length <= 12 * RATE && (piece.end === 40 * RATE || piece.samples.length >= 5 * RATE))).toBe(true);
   });
 
+  it("cuts 10 minutes of noise without a pause, losing nothing", () => {
+    let seed = 1;
+    const noise = Float32Array.from({ length: 600 * RATE }, () => ((seed = (seed * 48_271) % 2_147_483_647) / 2_147_483_647 - 0.5) * 0.3);
+    const pieces = cut(noise, 4096);
+    expect(pieces.at(-1)!.end).toBe(noise.length);
+    expect(pieces.slice(0, -1).every((piece) => piece.samples.length >= 5 * RATE && piece.samples.length <= 12 * RATE)).toBe(true);
+    expect(pieces.some((piece) => piece.silent)).toBe(false);
+  });
+
   it("marks only near-silent pieces as silent, however noisy the room", () => {
     expect(cut(tone(20, 0.005)).every((piece) => piece.silent)).toBe(true);
     // Sound that never stands out from its surroundings is still transcribed.

@@ -107,6 +107,12 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
     if (!existsSync(path.join(CASES, `${name}.f32`))) throw new Error(`No ${name}.f32 in ${CASES}. See tests/transcription-eval/README.md.`);
   }
 
+  // At a microphone's rate, so that the clips go through the resampler.
+  for (const name of names) {
+    const [clip, faster] = [path.join(CASES, `${name}.f32`), path.join(CASES, `${name}.48k.f32`)];
+    if (!existsSync(faster)) execFileSync("ffmpeg", ["-v", "error", "-f", "f32le", "-ar", "16000", "-ac", "1", "-i", clip, "-ar", "48000", "-f", "f32le", faster]);
+  }
+
   await start("node", ["scripts/speech-model/serve.mjs"], `${MODEL}/turbo-q4f16-v1/manifest.json`);
   execFileSync("node", ["scripts/speech-model/copy-runtime.mjs"], { cwd: ROOT });
   if (!DEV) execFileSync("pnpm", ["exec", "next", "build"], { cwd: ROOT, env, stdio: "inherit" });
@@ -130,7 +136,7 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
 
   const clips: { name: string; errors: number; speed: number; pieces: number; skipped: number }[] = [];
   for (const name of names) {
-    const heard = await result(page, () => page.locator("input[type=file]").setInputFiles(path.join(CASES, `${name}.f32`)));
+    const heard = await result(page, () => page.locator("input[type=file]").setInputFiles(path.join(CASES, `${name}.48k.f32`)));
     const reference = readFileSync(path.join(CASES, `${name.replace("-noisy", "")}.txt`), "utf8");
     writeFileSync(path.join(CASES, `${name}.heard.txt`), `${heard.text}\n`);
     clips.push({ name, errors: wordErrorRate(reference, heard.text), speed: heard.audioSeconds / heard.seconds, pieces: heard.pieces, skipped: heard.skipped });
@@ -162,6 +168,8 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
   for (const clip of clips) {
     expect.soft(clip.errors, clip.name).toBeLessThanOrEqual(LIMITS[clip.name]);
     expect.soft(clip.speed, clip.name).toBeGreaterThanOrEqual(MIN_SPEED);
+    // Every piece of these clips has words in it.
+    expect.soft(clip.skipped, clip.name).toBe(0);
   }
   expect.soft(after.footprint).toBeLessThanOrEqual(MAX_MEMORY_MB);
   expect.soft(disposed.footprint - empty.footprint).toBeLessThanOrEqual(MAX_LEFT_MB);

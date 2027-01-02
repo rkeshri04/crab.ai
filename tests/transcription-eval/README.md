@@ -11,6 +11,7 @@ pnpm eval:transcription                              # builds into .next-e2e/
 TRANSCRIPTION_EVAL_SERVER=dev pnpm eval:transcription   # one clip against `next dev`
 ```
 
+The clips are fed in at 48 kHz, as a microphone would; the run makes those copies (`*.48k.f32`) itself.
 It uses ports 4520 and 5181. `cases/` holds the clips, what was heard and the report, and is not in git.
 
 ## By hand, in another browser

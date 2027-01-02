@@ -1,13 +1,13 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phases 2 and 3 built; phase 4 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
+Status: **phases 2 to 4 built; phase 5 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | [Model files and configuration](#phase-1-model-files-and-configuration) | done |
 | 2 | [The engine](#phase-2-the-engine) | built; hand check in phase 9 |
 | 3 | [The setting](#phase-3-the-setting) | built; screenshots and hand check in phase 9 |
-| 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | not started |
+| 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | done |
 | 5 | [Recording with it](#phase-5-recording-with-it) | not started |
 | 6 | [Live draft](#phase-6-live-draft) | not started |
 | 7 | [Spanish](#phase-7-spanish) | not started |
@@ -386,13 +386,27 @@ pieces adding up to the input exactly; each rule of the table; 10 minutes of noi
 
 **Done when**
 
-- [ ] `pnpm eval:transcription`, now through `resample.ts` and `pieces.ts` from 48 kHz audio fed in small chunks, still meets phase 2's limits.
-- [ ] No piece with words in the reference text is skipped, on all four clips.
-- [ ] The full verification passes.
+- [x] `pnpm eval:transcription`, now through `resample.ts` and `pieces.ts` from 48 kHz audio fed in small chunks, still meets phase 2's limits.
+- [x] No piece with words in the reference text is skipped, on all four clips.
+- [x] The full verification passes.
 
 **Stop if** the early cut makes any clip worse by over 1 point. Leave it out and say so.
 
-**Result:** —
+**Result:** done on 2027-01-02, production build, Chromium 159. The early cut stays left out, as decided in phase 2.
+
+| Clip | Word errors (limit) | Speed | Pieces skipped |
+| --- | --- | --- | --- |
+| Biology, clear | 3.6% (4.0%) | 4.7x | 0 of 22 |
+| Algorithms, clear | 2.3% (4.5%) | 4.3x | 0 of 26 |
+| Biology, noisy | 6.1% (8.0%) | 4.5x | 0 of 23 |
+| Algorithms, noisy | 17.3% (20.0%) | 4.9x | 0 of 23 |
+
+- The 48 kHz clips are made from the 16 kHz ones, so they hold nothing above 8 kHz. That the resampler removes
+  higher pitches is covered by a unit test only.
+- Memory: 233 MB empty, 2,338 MB after transcribing, 337 MB after `dispose()`.
+- `capture.ts` was also run once with Chromium's fake microphone on the production build: pieces came out, before
+  and after a pause, with no console or policy message. A real microphone, Firefox and Safari: not run.
+- The proxy skips `worklets/`, as it does `ort/`.
 
 ---
 

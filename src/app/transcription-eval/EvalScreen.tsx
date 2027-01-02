@@ -3,7 +3,8 @@
 import { useRef, useState, type ChangeEvent } from "react";
 import { createEngine, type Engine } from "@/lib/transcription/engine";
 import { downloadModel, modelState, removeModel } from "@/lib/transcription/modelFiles";
-import { createPieceCutter } from "@/lib/transcription/pieces";
+import { createPieceCutter, type Piece } from "@/lib/transcription/pieces";
+import { createResampler } from "@/lib/transcription/resample";
 import { deviceSupport } from "@/lib/transcription/support";
 
 /** Plain controls around the engine. Each one replaces the result with what it did, as JSON. */
@@ -49,7 +50,7 @@ export function EvalScreen() {
     return { loadMs: performance.now() - start };
   };
 
-  /** A clip is raw 32-bit float samples, 16 kHz mono. */
+  /** A clip is raw 32-bit float samples, mono: 48 kHz if its name ends in .48k.f32, otherwise 16 kHz. */
   const transcribe = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -57,15 +58,21 @@ export function EvalScreen() {
     void run(async () => {
       const current = await loaded();
       const samples = new Float32Array(await file.arrayBuffer());
+      const rate = file.name.endsWith(".48k.f32") ? 48_000 : 16_000;
+      // Fed as the microphone does it: in small chunks, through the resampler.
+      const resampler = createResampler(rate);
       const cutter = createPieceCutter();
+      const pieces: Piece[] = [];
+      for (let at = 0; at < samples.length; at += 128) pieces.push(...cutter.push(resampler.push(samples.subarray(at, at + 128))));
+      pieces.push(...cutter.push(resampler.flush()), ...cutter.flush());
       const texts: string[] = [];
       let skipped = 0;
       const start = performance.now();
-      for (const piece of [...cutter.push(samples), ...cutter.flush()]) {
+      for (const piece of pieces) {
         if (piece.silent) skipped++;
         else texts.push(await current.transcribe(piece.samples, "en"));
       }
-      return { text: texts.join(" "), seconds: (performance.now() - start) / 1000, audioSeconds: samples.length / 16_000, pieces: texts.length, skipped };
+      return { text: texts.join(" "), seconds: (performance.now() - start) / 1000, audioSeconds: samples.length / rate, pieces: texts.length, skipped };
     });
   };
 
