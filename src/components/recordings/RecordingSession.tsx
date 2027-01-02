@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import type { LiveActivityPlugin } from "@nextshell/live-activity/web";
 import type { SpeechPlugin } from "@nextshell/speech/web";
 import { usePlugin } from "@nextshell/web";
+import type { Finishing, ModelStatus } from "@/lib/recording/accurateTranscribe";
 import { ActionError } from "@/lib/recording/actionError";
 import type { RecordingGap } from "@/lib/recording/gap";
 import type { LiveLanguage, SpeechProblem } from "@/lib/recording/handleLiveTranscribe";
@@ -12,6 +13,7 @@ import { elapsedSeconds } from "@/lib/recording/transcriptBuffer";
 import { MIN_CATCH_UP_CHARS } from "@/lib/recording/catchUp";
 import { useCatchUp } from "@/lib/recording/useCatchUp";
 import { useLeaveGuard } from "@/lib/recording/useLeaveGuard";
+import { createEngine } from "@/lib/transcription/engine";
 import { CATCH_UP_MINUTES, type CatchUpMinutes, type FinalChunk } from "@/lib/validation";
 import { CatchUpButton, CatchUpCard, CatchUpPill } from "@/components/recordings/CatchUpCard";
 import { RecordingControls } from "@/components/recordings/RecordingControls";
@@ -30,6 +32,8 @@ interface RecordingSessionProps {
   resume?: ResumePoint;
   /** The iOS app transcribes, instead of the browser. */
   inApp?: boolean;
+  /** The speech model on this laptop transcribes. */
+  accurate?: boolean;
   /** Leaves the screen after a successful Stop & Save. */
   onSaved: () => void;
   /** Leaves the screen without saving: the user abandons the recording. */
@@ -50,7 +54,7 @@ interface RecordingSessionProps {
 /** Where Stop & Save stands. */
 type Saving = { phase: "no" } | { phase: "running" } | { phase: "failed"; error: string };
 
-export function RecordingSession({ title, language, recordingId, resume, inApp = false, onSaved, onExit, onUpload, onUploadMarks, onHeartbeat, onSave }: RecordingSessionProps) {
+export function RecordingSession({ title, language, recordingId, resume, inApp = false, accurate = false, onSaved, onExit, onUpload, onUploadMarks, onHeartbeat, onSave }: RecordingSessionProps) {
   const [seconds, setSeconds] = useState(resume?.seconds ?? 0);
   const [transcript, setTranscript] = useState({ final: resume?.transcript ?? "", interim: "" });
   const [saving, setSaving] = useState<Saving>({ phase: "no" });
@@ -62,6 +66,8 @@ export function RecordingSession({ title, language, recordingId, resume, inApp =
   const [noLocalCopy, setNoLocalCopy] = useState(false);
   const [onDevice, setOnDevice] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [model, setModel] = useState<ModelStatus | null>(null);
+  const [finishing, setFinishing] = useState<Finishing | null>(null);
   const [levels] = useState(createLevelFeed);
   const leaveGuard = useLeaveGuard();
   const speech = usePlugin<SpeechPlugin>("speech");
@@ -91,6 +97,7 @@ export function RecordingSession({ title, language, recordingId, resume, inApp =
     } else {
       recorderRef.current = startRecorder({
         app: inApp && speech ? { speech, liveActivity, title, onMuted: setMuted, onStopPressed: () => setShowConfirm(true) } : undefined,
+        accurate: accurate ? { createEngine, onModel: setModel, onFinishing: setFinishing } : undefined,
         recordingId,
         language: language as LiveLanguage,
         resume,
@@ -115,7 +122,7 @@ export function RecordingSession({ title, language, recordingId, resume, inApp =
         void recorder?.stop();
       }, 0);
     };
-  }, [recordingId, title, language, resume, inApp, speech, liveActivity, onUpload, onUploadMarks, onHeartbeat, levels]);
+  }, [recordingId, title, language, resume, inApp, accurate, speech, liveActivity, onUpload, onUploadMarks, onHeartbeat, levels]);
 
   const { catchUp, ask, close: closeCatchUp } = useCatchUp(recordingId, async () => recorderRef.current?.sendLatest());
   /** The card has been open, so the phone's button takes the focus back when it returns. */
@@ -197,7 +204,10 @@ export function RecordingSession({ title, language, recordingId, resume, inApp =
         onLanguageChange={handleLanguageChange}
       />
       <div className="flex-1 min-h-0 flex flex-col dotted-background">
-        <RecordingStatus screen={idle ? null : screenAwake} onDevice={onDevice && !idle && !muted} gaps={gaps} onDismissGaps={() => setGaps([])}>
+        <RecordingStatus screen={idle ? null : screenAwake} onDevice={onDevice && !idle && !muted}
+          model={idle || (muted && model === "loading") ? null : model}
+          finishing={saving.phase === "running" ? finishing : null}
+          gaps={gaps} onDismissGaps={() => setGaps([])}>
           <RecordingProblems
             speech={stopped || muted ? null : speechProblem}
             noLocalCopy={noLocalCopy}

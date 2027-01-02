@@ -1,6 +1,6 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phases 2 to 4 built; phase 5 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
+Status: **phases 2 to 5 built; phase 6 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
 
 | Phase | What | State |
 | --- | --- | --- |
@@ -8,7 +8,7 @@ Status: **phases 2 to 4 built; phase 5 is next.** Hand checks, screenshot baseli
 | 2 | [The engine](#phase-2-the-engine) | built; hand check in phase 9 |
 | 3 | [The setting](#phase-3-the-setting) | built; screenshots and hand check in phase 9 |
 | 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | done |
-| 5 | [Recording with it](#phase-5-recording-with-it) | not started |
+| 5 | [Recording with it](#phase-5-recording-with-it) | built; hand check in phase 9 |
 | 6 | [Live draft](#phase-6-live-draft) | not started |
 | 7 | [Spanish](#phase-7-spanish) | not started |
 | 8 | [Stop & Save in the browser's recognition](#phase-8-stop--save-in-the-browsers-recognition) | not started |
@@ -450,10 +450,22 @@ On screen:
 
 **Done when**
 
-- [ ] Those, plus `recording.spec.ts`, `reliability.spec.ts`, `recovery.spec.ts`, `marks.spec.ts`, `live-transcript.spec.ts` and `wake.spec.ts`, and the full verification pass.
+- [x] Those, plus `recording.spec.ts`, `reliability.spec.ts`, `recovery.spec.ts`, `marks.spec.ts`, `live-transcript.spec.ts` and `wake.spec.ts`, and the full verification pass.
 - [ ] *Owner:* in real Chrome, record 5 minutes of a talk played aloud, press Stop & Save right after a sentence, and check that it is there.
 
-**Result:** —
+**Result:** built on 2027-01-02.
+
+- The new unit tests (24) and browser tests (5) pass, as do the six listed specs and `transcription-setting.spec.ts`
+  (desktop), and the full verification (1,761 unit tests). The four tests of today's path are unchanged.
+- The owner's real-Chrome check: not run. No screenshot baseline was taken; no screen differs unless the model is in use,
+  and `visual.spec.ts` was not run.
+- Beyond the table: `onModel` tells the screen that the model is loading or has failed; `RecordingSession` passes the
+  engine in (`createEngine`), so that `recorder.ts` loads no settings; the fakes of phase 3 moved to
+  `tests/e2e/support/speechModel.ts`.
+- A change to a language the model doesn't offer waits for the pieces in memory before the browser starts, which keeps
+  the text in order. Speech in that wait is lost, and reported as a gap from 3 s.
+- A model that fails during Stop & Save reports the gap on a screen that then closes.
+
 
 ---
 

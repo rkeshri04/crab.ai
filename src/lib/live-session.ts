@@ -13,6 +13,8 @@ export interface LiveSession {
   resume?: ResumePoint;
   /** The iOS app transcribes it, instead of the browser. */
   inApp?: boolean;
+  /** The speech model on this laptop transcribes it. */
+  accurate?: boolean;
 }
 
 let current: LiveSession | null = null;

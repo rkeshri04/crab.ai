@@ -4,12 +4,14 @@
 import type { LiveActivityPlugin } from "@nextshell/live-activity/web";
 import type { SpeechPlugin } from "@nextshell/speech/web";
 import type { PluginHandle } from "@nextshell/web";
+import type { Engine } from "@/lib/transcription/engine";
 import type { FinalChunk } from "@/lib/validation";
+import { accurateTranscribe, type Finishing, type ModelStatus } from "./accurateTranscribe";
 import { activityLog } from "./activity";
 import { appTranscribe } from "./appTranscribe";
 import { createChunkSync, type UploadChunks } from "./chunkSync";
 import { toGap, type GapCause, type RecordingGap } from "./gap";
-import { handleLiveTranscribe, MIN_OUTAGE_MS, type LiveLanguage, type SpeechProblem, type Transcriber } from "./handleLiveTranscribe";
+import { handleLiveTranscribe, MIN_OUTAGE_MS, type LiveLanguage, type LiveTranscribeOptions, type SpeechProblem, type Transcriber } from "./handleLiveTranscribe";
 import { localChunkStore, localMarkStore } from "./indexedDb";
 import { createMarkQueue, type UploadMarks } from "./markQueue";
 import { createMicLevelMeter } from "./micLevel";
@@ -46,6 +48,8 @@ export interface AppRecording {
 
 export interface RecorderOptions {
   app?: AppRecording;
+  /** Set to transcribe with the speech model on this laptop (see accurateTranscribe.ts). */
+  accurate?: { createEngine: () => Engine; onModel: (status: ModelStatus) => void; onFinishing: (finishing: Finishing | null) => void };
   /** The recording's id in Supabase. */
   recordingId: string;
   language: LiveLanguage;
@@ -93,7 +97,7 @@ export interface Recorder {
 
 /** Starts recording, or returns null when the browser has no speech recognition. */
 export function startRecorder(options: RecorderOptions): Recorder | null {
-  const { app, recordingId, language, resume, upload, uploadMarks, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
+  const { app, accurate, recordingId, language, resume, upload, uploadMarks, heartbeat, onTextUpdate, onScreenAwake, onGap, onSpeechProblem, onOnDevice, onMicLevel, onLocalCopy } = options;
   const startMs = Date.now() - (resume?.seconds ?? 0) * 1000;
   const store = createRecordingStore(localChunkStore(recordingId), resume?.firstChunkIndex ?? 0, onLocalCopy);
   const sync = createChunkSync(store, upload);
@@ -112,7 +116,7 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
 
   // Of its own, as it would compete with the app for the microphone.
   const meter = app ? null : createMicLevelMeter((speech) => browser?.micSample(speech), onMicLevel);
-  const browser = app ? null : handleLiveTranscribe({
+  const browserOptions: LiveTranscribeOptions = {
     language,
     earlier: resume,
     saveSegment: store.append,
@@ -124,7 +128,9 @@ export function startRecorder(options: RecorderOptions): Recorder | null {
     onStall: (fromMs, toMs) => reportGap("stall", fromMs, toMs),
     onOutage: (fromMs, toMs) => reportGap("outage", fromMs, toMs),
     onEngine: onOnDevice,
-  });
+  };
+  const browser = app ? null : accurate
+    ? accurateTranscribe({ ...browserOptions, engine: accurate.createEngine(), onModel: accurate.onModel, onFinishing: accurate.onFinishing }) : handleLiveTranscribe(browserOptions);
   const activity =
     app?.liveActivity &&
     createRecordingActivity({

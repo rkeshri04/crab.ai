@@ -11,6 +11,7 @@ import { useNavigation } from "@/context/NavigationContext";
 import { useRecovery } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
+import { recordsAccurately } from "@/lib/transcription/offer";
 import type { LiveLanguage } from "@/lib/recording/speechApi";
 import { useAppSpeechOffer } from "@/lib/recording/useAppSpeechOffer";
 import { useOfflineSpeechOffer } from "@/lib/recording/useOfflineSpeechOffer";
@@ -47,14 +48,15 @@ export function DashboardScreen({ folderId, pending }: DashboardScreenProps) {
   const handleStartRecording = async (input: NewRecordingInput) => {
     // Asked first, so that no recording runs behind the question.
     const inApp = await appSpeech.prepare(input.language as LiveLanguage);
-    if (!inApp) await offlineSpeech.offer(input.language as LiveLanguage);
+    const accurate = await recordsAccurately(input.language, inApp);
+    if (!inApp && !accurate) await offlineSpeech.offer(input.language as LiveLanguage);
     const result = await createRecording(input);
     if (result.error !== undefined) {
       // The folder may have been deleted elsewhere: bring the picker up to date.
       void refreshDashboard();
       return result.error;
     }
-    startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language, inApp });
+    startLiveSession({ recordingId: result.data.id, title: input.title, language: input.language, inApp, accurate });
     navigate("/recording", { samePage: true });
     void refreshDashboard();
     return null;

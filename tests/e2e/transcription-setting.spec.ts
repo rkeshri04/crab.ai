@@ -1,53 +1,8 @@
 import { devices, expect, test, type Page } from "@playwright/test";
 import { login } from "./support/app";
+import { fakeDevice, serveModel } from "./support/speechModel";
 
-// The model's address is answered here, and the graphics card and the speech model's worker are fakes.
-const MODEL = "http://127.0.0.1:4521";
-const FILES = { "config.json": "{}", "onnx/weights.bin": "x".repeat(2_000) };
-
-/** Serves a tiny model. `fail` and `hold` apply to the larger file. */
-async function serveModel(page: Page) {
-  const model = { fail: false, hold: false, requested: [] as string[] };
-  await page.route(`${MODEL}/**`, async (route) => {
-    const path = route.request().url().split("/turbo-q4f16-v1/")[1];
-    model.requested.push(path);
-    const headers = { "Access-Control-Allow-Origin": "*" };
-    if (path === "manifest.json") {
-      const files = Object.entries(FILES).map(([file, body]) => ({ path: file, size: body.length }));
-      return route.fulfill({ headers, json: { version: "turbo-q4f16-v1", files } });
-    }
-    if (path === "onnx/weights.bin") {
-      // Left unanswered: the page gives up on it when the download is cancelled.
-      if (model.hold) return;
-      if (model.fail) return route.fulfill({ headers, status: 500 });
-    }
-    await route.fulfill({ headers, body: FILES[path as keyof typeof FILES] });
-  });
-  return model;
-}
-
-/** A graphics card that can run the model, and a speed check that takes `speedMs`. */
-async function fakeDevice(page: Page, { speedMs = 2_000, graphics = true } = {}) {
-  await page.addInitScript(
-    ([ms, capable]) => {
-      const adapter = { features: new Set(capable ? ["shader-f16"] : []) };
-      Object.defineProperty(navigator, "gpu", { configurable: true, get: () => ({ requestAdapter: async () => adapter }) });
-      const RealWorker = window.Worker;
-      class FakeModel extends EventTarget {
-        postMessage({ id, type }: { id: number; type: string }) {
-          const reply = type === "load" ? { id, type: "loaded" } : { id, type: "measured", ms };
-          setTimeout(() => this.dispatchEvent(new MessageEvent("message", { data: reply })), 50);
-        }
-        terminate() {}
-      }
-      window.Worker = function (url: string | URL, options?: WorkerOptions) {
-        return options?.name === "speech-model" ? new FakeModel() : new RealWorker(url, options);
-      } as unknown as typeof Worker;
-    },
-    [speedMs, graphics] as const,
-  );
-}
-
+// The model's address is answered by the test, and the graphics card and the speech model's worker are fakes.
 const browserDefault = (page: Page) => page.getByRole("radio", { name: "Browser default" });
 const moreAccurate = (page: Page) => page.getByRole("radio", { name: "More accurate" });
 const section = (page: Page) => page.getByRole("region", { name: "Recording" });

@@ -1,6 +1,10 @@
 // Which transcription this laptop's user chose. Kept in the browser, not the account, as the model is stored here only.
 
 const KEY = "crab-transcription";
+const OFFERED = new Set(["en"]);
+
+/** Says whether the speech model is offered for a language. */
+export const offersAccurate = (language: string) => OFFERED.has(language);
 
 /** Says whether accurate transcription was chosen. Blocked storage counts as not. */
 export function prefersAccurate(): boolean {

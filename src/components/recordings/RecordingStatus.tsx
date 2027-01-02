@@ -3,6 +3,7 @@ import { Coffee, Lock, TriangleAlert, WifiOff } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { describeGap, gapsTitle, type RecordingGap } from "@/lib/recording/gap";
+import type { Finishing, ModelStatus } from "@/lib/recording/accurateTranscribe";
 import type { ScreenAwakeStatus } from "@/lib/recording/screenWakeLock";
 
 const KEEP_OPEN = "Keep this tab visible and the lid open.";
@@ -20,6 +21,10 @@ interface RecordingStatusProps {
   screen: ScreenAwakeStatus | null;
   /** The browser is transcribing on this device, as its speech server isn't responding. */
   onDevice: boolean;
+  /** How the speech model is doing, where it transcribes. */
+  model: ModelStatus | null;
+  /** Audio still to be transcribed before the recording can be saved. */
+  finishing: Finishing | null;
   gaps: RecordingGap[];
   onDismissGaps: () => void;
   /** Alerts shown above the gaps. */
@@ -27,7 +32,7 @@ interface RecordingStatusProps {
 }
 
 /** Whether the computer is being kept awake, which engine is transcribing, problems, and anything missed while it was recording. */
-export function RecordingStatus({ screen, onDevice, gaps, onDismissGaps, children }: RecordingStatusProps) {
+export function RecordingStatus({ screen, onDevice, model, finishing, gaps, onDismissGaps, children }: RecordingStatusProps) {
   const Icon = screen === "unavailable" ? TriangleAlert : screen === "unneeded" ? Lock : Coffee;
 
   return (
@@ -47,7 +52,23 @@ export function RecordingStatus({ screen, onDevice, gaps, onDismissGaps, childre
               The speech service isn&apos;t responding, so this device is transcribing. It may be less accurate.
             </p>
           )}
+          {model === "loading" && <p className="text-center">Getting the speech model ready. You&apos;re already being recorded.</p>}
+          {model === "fallback" && (
+            <p className="text-center">The speech model stopped working, so your browser is transcribing. It may be less accurate.</p>
+          )}
+          {finishing && (
+            <p className="text-center">
+              Finishing your transcript: about {Math.max(5, Math.round(finishing.secondsLeft / 5) * 5)} seconds of audio left
+            </p>
+          )}
         </div>
+        {finishing && (
+          <div className="flex justify-center">
+            <Button variant="outline" size="sm" onClick={finishing.skip}>
+              Save without the rest
+            </Button>
+          </div>
+        )}
         {children}
         {gaps.length > 0 && <MissingParts gaps={gaps} onDismiss={onDismissGaps} />}
       </div>

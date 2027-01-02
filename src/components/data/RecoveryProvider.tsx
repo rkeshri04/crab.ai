@@ -9,6 +9,7 @@ import { useNavigation } from "@/context/NavigationContext";
 import { RecoveryContext, type RecoveryContextValue } from "@/context/RecoveryContext";
 import { useUserData } from "@/context/UserDataContext";
 import { startLiveSession } from "@/lib/live-session";
+import { recordsAccurately } from "@/lib/transcription/offer";
 import { activityLog } from "@/lib/recording/activity";
 import { canAppTranscribe } from "@/lib/recording/appLanguage";
 import { localChunkStore, localMarkStore, localRecordingIds } from "@/lib/recording/indexedDb";
@@ -154,7 +155,8 @@ export function RecoveryProvider({ children }: { children: ReactNode }) {
       await takeOver(recordingId, deps, async ({ title, language, firstChunkIndex, seconds, transcript }) => {
         const inApp = joining || (await canAppTranscribe(speech, language as LiveLanguage));
         const soFar = joining ? elapsedSeconds(running.startMs, Date.now()) : seconds;
-        startLiveSession({ recordingId, title, language, resume: { firstChunkIndex, seconds: soFar, transcript }, inApp });
+        const accurate = await recordsAccurately(language, inApp);
+        startLiveSession({ recordingId, title, language, resume: { firstChunkIndex, seconds: soFar, transcript }, inApp, accurate });
       });
     },
     [],

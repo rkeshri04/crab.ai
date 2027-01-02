@@ -60,6 +60,7 @@ export default function RecordingPage() {
         recordingId={session.recordingId}
         resume={session.resume}
         inApp={session.inApp}
+        accurate={session.accurate}
         onUpload={recordingApi.append}
         onUploadMarks={recordingApi.addMarks}
         onHeartbeat={recordingApi.heartbeat}
