@@ -65,7 +65,7 @@ it("is too slow only over 6 seconds", () => {
 it("has words, an announcement and a stored choice for every state", () => {
   const rows: [SettingState, string, string, boolean | null][] = [
     [{ status: "default" }, "Downloaded.", "", false],
-    [{ status: "absent" }, "Runs on this laptop, in English. A 570 MB download; 16 GB of memory recommended.", "", false],
+    [{ status: "absent" }, "Runs on this laptop, in English and Spanish. A 570 MB download; 16 GB of memory recommended.", "", false],
     [{ status: "downloading", loaded: 0, total: 0 }, "Starting the download…", "Downloading the speech model.", null],
     [{ status: "downloading", loaded: 120e6, total: 570e6 }, "120 of 570 MB", "Downloading the speech model.", null],
     [{ status: "checking" }, "Checking how fast this laptop is…", "Checking how fast this laptop is…", null],

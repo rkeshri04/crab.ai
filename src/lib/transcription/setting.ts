@@ -57,9 +57,9 @@ const REASONS: Record<ShownReason, string> = {
 export function describe(state: SettingState): string {
   switch (state.status) {
     case "default":
-      return "Downloaded. Runs on this laptop, in English.";
+      return "Downloaded. Runs on this laptop, in English and Spanish.";
     case "absent":
-      return "Runs on this laptop, in English. A 570 MB download; 16 GB of memory recommended.";
+      return "Runs on this laptop, in English and Spanish. A 570 MB download; 16 GB of memory recommended.";
     case "downloading":
       return state.total ? `${megabytes(state.loaded)} of ${megabytes(state.total)} MB` : "Starting the download…";
     case "checking":

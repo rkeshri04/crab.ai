@@ -50,7 +50,7 @@ export function EvalScreen() {
     return { loadMs: performance.now() - start };
   };
 
-  /** A clip is raw 32-bit float samples, mono: 48 kHz if its name ends in .48k.f32, otherwise 16 kHz. */
+  /** A clip is raw 32-bit float samples, mono: 48 kHz if its name ends in .48k.f32, otherwise 16 kHz. Spanish if it starts with "spanish". */
   const transcribe = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -58,6 +58,7 @@ export function EvalScreen() {
     void run(async () => {
       const current = await loaded();
       const samples = new Float32Array(await file.arrayBuffer());
+      const language = file.name.startsWith("spanish") ? "es" : "en";
       const rate = file.name.endsWith(".48k.f32") ? 48_000 : 16_000;
       // Fed as the microphone does it: in small chunks, through the resampler.
       const resampler = createResampler(rate);
@@ -70,7 +71,7 @@ export function EvalScreen() {
       const start = performance.now();
       for (const piece of pieces) {
         if (piece.silent) skipped++;
-        else texts.push(await current.transcribe(piece.samples, "en"));
+        else texts.push(await current.transcribe(piece.samples, language));
       }
       return { text: texts.join(" "), seconds: (performance.now() - start) / 1000, audioSeconds: samples.length / rate, pieces: texts.length, skipped };
     });

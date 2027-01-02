@@ -2,16 +2,30 @@
 
 const DIGITS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const FILLERS = new Set(["um", "uh"]);
+const SPANISH_DIGITS = ["cero", "uno", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez"];
+const SPANISH_FILLERS = new Set(["eh", "em"]);
 
-export function normalize(text: string): string[] {
+export type ScoreLanguage = "en" | "es";
+
+export function normalize(text: string, language: ScoreLanguage = "en"): string[] {
+  const plain = text
+    // An accented letter is one character, however it was typed.
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[‘’]/g, "'")
+    .replace(/(?<=\d),(?=\d)/g, "")
+    .replace(/(?:\b10|\bten)\s*(?:⁻⁵|(?:\^|to the)\s*(?:-|−|minus|negative)\s*(?:5th|5|five|fifth)\b)/g, " 10 to the negative fifth ")
+    .replace(/[^\p{L}\p{N}' ]+/gu, " ")
+    .replace(/\s+/g, " ");
+
+  if (language === "es") {
+    return plain
+      .split(" ")
+      .map((word) => (SPANISH_DIGITS.includes(word) ? String(SPANISH_DIGITS.indexOf(word)) : word))
+      .filter((word) => word && !SPANISH_FILLERS.has(word));
+  }
   return (
-    text
-      .toLowerCase()
-      .replace(/[‘’]/g, "'")
-      .replace(/(?<=\d),(?=\d)/g, "")
-      .replace(/(?:\b10|\bten)\s*(?:⁻⁵|(?:\^|to the)\s*(?:-|−|minus|negative)\s*(?:5th|5|five|fifth)\b)/g, " 10 to the negative fifth ")
-      .replace(/[^\p{L}\p{N}' ]+/gu, " ")
-      .replace(/\s+/g, " ")
+    plain
       .replace(/\b(?:one|a) hundred (?:and )?fifty\b/g, "150")
       .replace(/\b(?:one|a) hundred (?:and )?forty\b/g, "140")
       .replace(/\bnon equilibrium\b/g, "nonequilibrium")
@@ -25,9 +39,9 @@ export function normalize(text: string): string[] {
 }
 
 /** Substitutions, insertions and deletions of the best alignment, over the words of the reference. */
-export function wordErrorRate(reference: string, heard: string): number {
-  const expected = normalize(reference);
-  const actual = normalize(heard);
+export function wordErrorRate(reference: string, heard: string, language: ScoreLanguage = "en"): number {
+  const expected = normalize(reference, language);
+  const actual = normalize(heard, language);
   let previous = Array.from({ length: actual.length + 1 }, (_, i) => i);
   for (let i = 1; i <= expected.length; i++) {
     const row = [i];

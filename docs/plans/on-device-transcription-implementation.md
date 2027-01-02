@@ -1,6 +1,6 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phases 2 to 6 built; phase 7 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
+Status: **phases 2 to 7 built; phase 8 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
 
 | Phase | What | State |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Status: **phases 2 to 6 built; phase 7 is next.** Hand checks, screenshot baseli
 | 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | done |
 | 5 | [Recording with it](#phase-5-recording-with-it) | built; hand check in phase 9 |
 | 6 | [Live draft](#phase-6-live-draft) | built; hand check in phase 9 |
-| 7 | [Spanish](#phase-7-spanish) | not started |
+| 7 | [Spanish](#phase-7-spanish) | done |
 | 8 | [Stop & Save in the browser's recognition](#phase-8-stop--save-in-the-browsers-recognition) | not started |
 | 9 | [Checks, baselines and release](#phase-9-checks-baselines-and-release) | not started; only when the owner says so |
 
@@ -513,7 +513,18 @@ never works; browser tests for the draft being replaced and for a failed piece k
 Add two clips to the evaluation, clear and noisy, of a Spanish speaker with captions written by a person.
 Ask the owner to agree on the source. Spanish is offered only if the clear clip has at most **8%** word errors. Otherwise it stays off.
 
-**Result:** —
+**Result:** done on 2027-01-02. Spanish is offered.
+
+- Source, agreed by the owner: Tomás Saraceno, "Would you live in a floating city in the sky?" (TED 2017, CC BY-NC-ND,
+  Argentine speaker), 4 s to 204.4 s, 538 words, with TED's Spanish captions.
+- `pnpm eval:transcription`, production build, Chromium 159: **3.0%** word errors clear, **15.9%** noisy (no limit).
+  3.5x and 3.0x real time, slower than English (4.3 to 4.8x), and the noisy clip is at the 3x limit. No piece skipped.
+  The four English clips passed (3.6%, 2.3%, 6.1%, 17.3%); 2,584 MB after transcribing.
+- Scoring for Spanish: the first three steps, then "cero" to "diez" become digits and "eh" and "em" are dropped.
+- The limits of this: one rehearsed talk, one speaker and accent, no live microphone. Switching between English and
+  Spanish during a recording is tested with a fake engine only.
+- The Settings row now says "in English and Spanish". No screenshot baseline was taken and `visual.spec.ts` was not
+  run; the row shows only with the model's URL set.
 
 ---
 

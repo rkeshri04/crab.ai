@@ -15,8 +15,15 @@ const APP = `http://localhost:${APP_PORT}`;
 const MODEL = "http://127.0.0.1:4520";
 const DEV = process.env.TRANSCRIPTION_EVAL_SERVER === "dev";
 
-/** The most word errors each clip may have. */
-const LIMITS: Record<string, number> = { biology: 0.04, algorithms: 0.045, "biology-noisy": 0.08, "algorithms-noisy": 0.2 };
+/** The most word errors each clip may have; a clip without a limit is only reported. */
+const LIMITS: Record<string, number | undefined> = {
+  biology: 0.04,
+  algorithms: 0.045,
+  "biology-noisy": 0.08,
+  "algorithms-noisy": 0.2,
+  spanish: 0.08,
+  "spanish-noisy": undefined,
+};
 const MIN_SPEED = 3;
 const MAX_MEMORY_MB = 2800;
 const MAX_LEFT_MB = 400;
@@ -139,7 +146,7 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
     const heard = await result(page, () => page.locator("input[type=file]").setInputFiles(path.join(CASES, `${name}.48k.f32`)));
     const reference = readFileSync(path.join(CASES, `${name.replace("-noisy", "")}.txt`), "utf8");
     writeFileSync(path.join(CASES, `${name}.heard.txt`), `${heard.text}\n`);
-    clips.push({ name, errors: wordErrorRate(reference, heard.text), speed: heard.audioSeconds / heard.seconds, pieces: heard.pieces, skipped: heard.skipped });
+    clips.push({ name, errors: wordErrorRate(reference, heard.text, name.startsWith("spanish") ? "es" : "en"), speed: heard.audioSeconds / heard.seconds, pieces: heard.pieces, skipped: heard.skipped });
   }
 
   const after = memory();
@@ -148,11 +155,12 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
   const disposed = memory();
 
   const outside = [...requests].filter((url) => /^https?:/.test(url) && ![APP, MODEL].includes(new URL(url).origin));
+  const limit = (name: string) => (LIMITS[name] === undefined ? "no limit" : `limit ${100 * LIMITS[name]}%`);
   const report = [
     `Server: ${DEV ? "next dev" : "production build"}, ${context!.browser()?.version() ?? "Chromium"}`,
     `Worker names: ${workers.join(", ")}`,
     `Load: ${(loadMs / 1000).toFixed(1)} s. Speed check: ${Math.round(speedCheckMs)} ms`,
-    ...clips.map((c) => `${c.name}: ${(100 * c.errors).toFixed(1)}% word errors (limit ${100 * LIMITS[c.name]}%), ${c.speed.toFixed(1)}x real time, ${c.pieces} pieces, ${c.skipped} skipped`),
+    ...clips.map((c) => `${c.name}: ${(100 * c.errors).toFixed(1)}% word errors (${limit(c.name)}), ${c.speed.toFixed(1)}x real time, ${c.pieces} pieces, ${c.skipped} skipped`),
     `Memory in MB, footprint / resident: empty ${empty.footprint} / ${empty.rss}, after transcribing ${after.footprint} / ${after.rss}, after dispose ${disposed.footprint} / ${disposed.rss}`,
     `Requests: ${requests.size}, of which runtime ${[...requests].filter((url) => url.includes("/ort/")).length}; elsewhere: ${outside.join(", ") || "none"}`,
     `Console problems: ${problems.join(" | ") || "none"}`,
@@ -166,7 +174,8 @@ it("transcribes the clips within the limits", { timeout: 30 * 60_000 }, async ()
   expect(problems).toEqual([]);
   expect(workers).toContain("speech-model");
   for (const clip of clips) {
-    expect.soft(clip.errors, clip.name).toBeLessThanOrEqual(LIMITS[clip.name]);
+    const most = LIMITS[clip.name];
+    if (most !== undefined) expect.soft(clip.errors, clip.name).toBeLessThanOrEqual(most);
     expect.soft(clip.speed, clip.name).toBeGreaterThanOrEqual(MIN_SPEED);
     // Every piece of these clips has words in it.
     expect.soft(clip.skipped, clip.name).toBe(0);

@@ -322,6 +322,18 @@ describe("mute, sleep and the microphone", () => {
 });
 
 describe("another language", () => {
+  it("stays with the model for one it offers, from the next piece on", async () => {
+    const { session, requests, ready } = transcribe();
+    await ready();
+    mic.speak(6);
+    await session.changeLanguage("es");
+    await piece(10);
+    expect(requests[0].language).toBe("en");
+    await requests[0].answer("one");
+    expect(requests[1].language).toBe("es");
+    expect(browser.options).toBeNull();
+  });
+
   it("finishes the piece in the old one, then the browser takes over, and back", async () => {
     const { session, requests, ready } = transcribe();
     await ready();
