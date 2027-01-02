@@ -51,6 +51,6 @@ export const config = {
     // Everything except build assets and static files. Prefetch requests are
     // included on purpose: they render Server Components, and only the proxy
     // may refresh the session.
-    "/((?!_next/static|_next/image|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|ort/|favicon.ico|robots.txt|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

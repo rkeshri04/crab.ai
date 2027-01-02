@@ -44,6 +44,11 @@ node_modules
 
 # The on-device speech model and what builds it (scripts/speech-model)
 /.speech-model/
+# The speech library's runtime, copied from node_modules before dev and build
+/public/ort/
+
+# The clips of the transcription evaluation, and its report
+/tests/transcription-eval/cases/
 
 # Next.js
 /.next/

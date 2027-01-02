@@ -4,8 +4,8 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "node scripts/speech-model/copy-runtime.mjs && next dev",
+    "build": "node scripts/speech-model/copy-runtime.mjs && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -15,6 +15,7 @@
     "eval:routing": "vitest run --config tests/routing-eval/vitest.config.ts",
     "eval:times": "vitest run --config tests/times-eval/vitest.config.ts",
     "eval:catch-up": "vitest run --config tests/catch-up-eval/vitest.config.ts",
+    "eval:transcription": "vitest run --config tests/transcription-eval/vitest.config.ts",
     "e2e": "playwright test --config tests/playwright.config.ts",
     "e2e:app": "E2E_APP=1 playwright test --config tests/playwright.config.ts --project=desktop",
     "e2e:loading": "playwright test --config tests/playwright.loading.config.ts",

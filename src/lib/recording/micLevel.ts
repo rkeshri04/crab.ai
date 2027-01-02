@@ -8,7 +8,7 @@ const SAMPLE_MS = 200;
 /** How often the loudness is read, often enough for the wave to look live. */
 const LEVEL_MS = 50;
 /** Anything quieter (about -40 dB) is never speech. */
-const MIN_SPEECH_LEVEL = 0.01;
+export const MIN_SPEECH_LEVEL = 0.01;
 /** Speech stands this many times above the background noise. */
 const SPEECH_OVER_NOISE = 3;
 /** The least the background is taken to be, so that it can always rise again. */

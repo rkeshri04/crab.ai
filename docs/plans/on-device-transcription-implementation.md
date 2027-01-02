@@ -1,11 +1,11 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phase 1 built.** Next: [phase 2](#phase-2-the-engine).
+Status: **phase 2 built, not done.** Every measured limit is met; the owner's check [by hand](#by-hand-owner) is still to be done.
 
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | [Model files and configuration](#phase-1-model-files-and-configuration) | done |
-| 2 | [The engine](#phase-2-the-engine) | not started |
+| 2 | [The engine](#phase-2-the-engine) | built; check by hand to be done |
 | 3 | [The setting](#phase-3-the-setting) | not started |
 | 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | not started |
 | 5 | [Recording with it](#phase-5-recording-with-it) | not started |
@@ -227,18 +227,53 @@ rejecting everything; the 30 s limit; every reason of `deviceSupport()`.
 
 **Done when**
 
-- [ ] `pnpm eval:transcription` gives at most: biology clear **4.0%**, algorithms clear **4.5%**, biology noisy **8.0%**, algorithms noisy **20.0%**.
-- [ ] Speed is at least 3 times real time, and memory after transcribing is at most 2.8 GB, added up as in [Measured facts](#measured-facts).
-- [ ] After `dispose()`, memory is back within 400 MB of the empty browser.
-- [ ] The evaluation records every request the page and the worker make: only our own site and the model's address.
-- [ ] It works on a **production** build (`pnpm build`), with the real security policy and no violation in the console. Workers are bundled differently in `pnpm dev`, so check both.
-- [ ] `pnpm typecheck && pnpm lint && pnpm test` pass.
+- [x] `pnpm eval:transcription` gives at most: biology clear **4.0%**, algorithms clear **4.5%**, biology noisy **8.0%**, algorithms noisy **20.0%**.
+- [x] Speed is at least 3 times real time, and memory after transcribing is at most 2.8 GB, added up as in [Measured facts](#measured-facts).
+- [x] After `dispose()`, memory is back within 400 MB of the empty browser.
+- [x] The evaluation records every request the page and the worker make: only our own site and the model's address.
+- [x] It works on a **production** build (`pnpm build`), with the real security policy and no violation in the console. Workers are bundled differently in `pnpm dev`, so check both.
+- [x] `pnpm typecheck && pnpm lint && pnpm test` pass.
 - [ ] *Owner:* the evaluation page opened in Firefox and in Safari transcribes one clip. Give the owner the steps.
+
+#### By hand (owner)
+
+Still to be done. Run each command in the repository's folder:
+
+1. `node scripts/speech-model/serve.mjs`, and leave it running.
+2. In another terminal: `NEXT_PUBLIC_SPEECH_MODEL_URL=http://127.0.0.1:4520 pnpm build`
+3. `TRANSCRIPTION_EVAL=TRUE pnpm exec next start -p 3100`
+
+Then in each browser open <http://localhost:3100/transcription-eval>. Press **Check device** (expect `{"ok":true}`),
+then **Download model** (expect `"complete"`), then choose `tests/transcription-eval/cases/biology.f32` (expect the
+lecture's text after a minute or so).
+
+- [ ] Firefox transcribes the clip.
+- [ ] Safari transcribes the clip.
 
 **Stop if** a number above isn't met, or it fails in both Firefox and Safari. Report what you
 measured. The owner then decides whether the rest is worth building.
 
-**Result:** —
+**Result:** built on 2027-01-02, measured on the M3 MacBook Air, production build, Chromium 159.
+
+| Clip | Word errors (limit) | Speed |
+| --- | --- | --- |
+| Biology, clear | 3.0% (4.0%) | 4.6x |
+| Algorithms, clear | 3.5% (4.5%) | 4.3x |
+| Biology, noisy | 6.1% (8.0%) | 4.4x |
+| Algorithms, noisy | 17.8% (20.0%) | 4.8x |
+
+- **Skip rule changed**, as the owner chose: only near-silent pieces are skipped (see phase 4's table). Skipping what
+  didn't stand 3 times above the noise dropped 8.8 s of speech from noisy biology, which then had 13.0% word errors.
+  No piece of these clips is near-silent, so what the model writes for silence or a noisy pause is untested.
+- **Early cut left out**, as phase 4's *Stop if* says: with it (and the old skip rule), noisy biology and algorithms
+  both had 21.0%, and algorithms ran at 2.8x real time.
+- Memory (`footprint`, one process at a time): 238 MB empty, 2,296 MB after transcribing, 323 MB after `dispose()`.
+  Loading takes 4.1 s, the speed check 2,236 ms. Peak while loading was not measured.
+- Requests went only to the app and the model's address. No console or policy message. The worker has no policy of
+  its own, as its script skips the proxy.
+- `next dev`, biology clear only (before the skip rule changed): 3.0%, 4.1x, but **3,447 MB** after transcribing, over the limit.
+- The 30 s limit is for a piece; loading and the speed check get 120 s.
+- Not run: Firefox, Safari ([by hand](#by-hand-owner)).
 
 ---
 
@@ -317,9 +352,9 @@ How `pieces.ts` cuts. These are the numbers that were tested:
 | Never shorter than | 5 s, except the last piece |
 | Never longer than | 12 s |
 | Where | The quietest 200 ms between 5 and 12 s, looked for in steps of 50 ms. The cut is in its middle. |
-| Cut early | From 5 s on, as soon as 400 ms have been quiet: below the level `createSpeechDetector()` calls speech. This is new and untested, so evaluate it. |
+| Cut early | From 5 s on, as soon as 400 ms have been quiet: below the level `createSpeechDetector()` calls speech. Evaluated in phase 2 and left out: see its Result. |
 | Overlap | None. Every sample is in exactly one piece. |
-| A piece without speech | Skipped only if the detector calls none of its 200 ms windows speech |
+| A near-silent piece | Skipped only if all its 200 ms windows are below `MIN_SPEECH_LEVEL` (`micLevel.ts`). Not judged against the room's noise. |
 
 - Each piece has its samples, and its start and end in samples since `open()`.
 - Don't create the `AudioContext` with a fixed `sampleRate`: some browsers refuse to connect a microphone of another rate. Use its own rate and `resample.ts`.
