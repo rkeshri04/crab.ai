@@ -14,6 +14,9 @@ See [architecture.md](../architecture.md) for how recording works today and
 
 ## Decisions
 
+Decisions 1, 3 and 6 don't apply to the optional model planned in
+[more accurate transcription on laptops](on-device-transcription-implementation.md#decisions).
+
 | # | Question | Decision |
 | --- | --- | --- |
 | 1 | Engine | The browser's Web Speech API. No model of our own (no WASM, no download). |

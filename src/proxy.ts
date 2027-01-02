@@ -30,6 +30,7 @@ export async function proxy(request: NextRequest) {
   const csp = buildCsp({
     nonce,
     supabaseUrl: publicEnv.NEXT_PUBLIC_SUPABASE_URL,
+    speechModelUrl: publicEnv.NEXT_PUBLIC_SPEECH_MODEL_URL,
     isDev: process.env.NODE_ENV === "development",
     isHttps: request.nextUrl.protocol === "https:",
   });

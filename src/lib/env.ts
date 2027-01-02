@@ -38,10 +38,17 @@ const publicEnvSchema = z.object({
     .string()
     .optional()
     .transform((k) => (k ? k : undefined)),
+  // Where the on-device speech model is downloaded from. Optional: unset, accurate
+  // transcription isn't offered.
+  NEXT_PUBLIC_SPEECH_MODEL_URL: z
+    .union([z.literal(""), z.url({ protocol: /^https?$/ })])
+    .optional()
+    .transform((url) => url?.replace(/\/+$/, "") || undefined),
 });
 
 export const publicEnv = publicEnvSchema.parse({
   NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
+  NEXT_PUBLIC_SPEECH_MODEL_URL: process.env.NEXT_PUBLIC_SPEECH_MODEL_URL,
 });

@@ -23,6 +23,7 @@
     "e2e:report": "playwright show-report tests/.output/report"
   },
   "dependencies": {
+    "@huggingface/transformers": "4.4.0",
     "@nextshell/live-activity": "file:vendor/nextshell-live-activity-0.6.0.tgz",
     "@nextshell/sign-in": "file:vendor/nextshell-sign-in-0.6.0.tgz",
     "@nextshell/speech": "file:vendor/nextshell-speech-0.6.0.tgz",
