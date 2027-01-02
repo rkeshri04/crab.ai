@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { login, openFolder, recognizers, say } from "./support/app";
+import { login, openFolder, say } from "./support/app";
 import { startRecording, stopAndSave, stored } from "./support/recording";
 import { fakeDevice, fakeMicrophone, serveModel, setPieces } from "./support/speechModel";
 
@@ -7,6 +7,9 @@ import { fakeDevice, fakeMicrophone, serveModel, setPieces } from "./support/spe
 
 const mute = (page: Page) => page.getByRole("button", { name: "Mute microphone" });
 const message = (page: Page, text: string | RegExp) => page.getByRole("status").filter({ hasText: text });
+
+/** The draft's recognizer, or the browser's after a switch, is no longer running. */
+const listening = (page: Page) => page.evaluate(() => (window as unknown as { __speech: { active: unknown } }).__speech.active !== null);
 
 /** Muting ends the piece being heard, so each call makes one. */
 async function hearPiece(page: Page) {
@@ -41,9 +44,34 @@ test("pieces are transcribed, through muting, and saved to be read", async ({ pa
   await page.waitForTimeout(1_000);
   await stopAndSave(page, folderId);
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:Piece 1.", "1:Piece 2."] });
-  expect(await recognizers(page)).toBe(0);
+  expect(await listening(page)).toBe(false);
   await page.getByRole("main").getByRole("link", { name: title, exact: true }).click();
   await expect(page.getByText("Piece 1. Piece 2.")).toBeVisible();
+});
+
+test("the browser's words show as a draft until the model's replace them", async ({ page }) => {
+  const folderId = await folderOf(page);
+  const title = await startRecording(page, "Drafted");
+  const transcript = page.getByRole("region", { name: "Transcript" });
+  await say(page, "a rough draft", false);
+  await expect(transcript).toContainText("a rough draft");
+  await hearPiece(page);
+  await expect(transcript).toHaveText("Piece 1.");
+  await stopAndSave(page, folderId);
+  expect((await stored(title)).chunks).toEqual(["0:Piece 1."]);
+});
+
+test("a failed piece keeps its draft", async ({ page }) => {
+  const folderId = await folderOf(page);
+  const title = await startRecording(page, "Kept");
+  await setPieces(page, { fail: true });
+  await say(page, "only the draft heard this", false);
+  await hearPiece(page);
+  await expect(message(page, "The speech model stopped working")).toBeVisible();
+  await expect(page.getByText("only the draft heard this")).toBeVisible();
+  await mute(page).click();
+  await stopAndSave(page, folderId);
+  expect((await stored(title)).chunks).toEqual(["0:only the draft heard this"]);
 });
 
 test("a model that fails midway leaves the browser to go on", async ({ page }) => {
@@ -106,5 +134,5 @@ test("a recording reloaded halfway is recovered and goes on with the model", asy
   await stopAndSave(page, folderId);
   // The reloaded page's worker counts from one again.
   expect(await stored(title)).toEqual({ status: "ready", chunks: ["0:Piece 1.", "10001:Piece 1."] });
-  expect(await recognizers(page)).toBe(0);
+  expect(await listening(page)).toBe(false);
 });

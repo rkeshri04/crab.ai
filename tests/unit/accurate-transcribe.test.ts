@@ -47,6 +47,15 @@ vi.mock("@/lib/transcription/capture", () => ({
 const browser = {
   options: null as LiveTranscribeOptions | null,
   calls: [] as string[],
+  /** The one running beside the model, which is the only one started without what was recorded before. */
+  draft: null as LiveTranscribeOptions | null,
+  draftCalls: [] as string[],
+  /** The browser has no speech recognition. */
+  missing: false,
+  /** What the draft has heard in all: final text, then words that may still change. */
+  hear(final: string, interim = "") {
+    browser.draft!.onTextUpdate(final, interim);
+  },
   say(text: string) {
     browser.options!.onTextUpdate(`${browser.options!.earlier!.transcript} ${text}`.trim(), "");
   },
@@ -55,13 +64,17 @@ vi.mock("@/lib/recording/handleLiveTranscribe", () => ({
   MAX_RETRY_MS: 30_000,
   MIN_OUTAGE_MS: 3_000,
   handleLiveTranscribe: (options: LiveTranscribeOptions) => {
-    browser.options = options;
-    const call = (name: string) => async () => void browser.calls.push(name);
+    if (browser.missing) return null;
+    const isDraft = !options.earlier;
+    if (isDraft) browser.draft = options;
+    else browser.options = options;
+    const calls = isDraft ? browser.draftCalls : browser.calls;
+    const call = (name: string) => async () => void calls.push(name);
     return {
       stop: call("stop"),
       flush: call("flush"),
-      changeLanguage: async (language: string) => void browser.calls.push(`language ${language}`),
-      setMuted: async (muted: boolean) => void browser.calls.push(`muted ${muted}`),
+      changeLanguage: async (language: string) => void calls.push(`language ${language}`),
+      setMuted: async (muted: boolean) => void calls.push(`muted ${muted}`),
       retry: call("retry"),
       restart: call("restart"),
       pageVisible: call("visible"),
@@ -107,6 +120,7 @@ function fakeEngine() {
 
 const saved: TranscriptSegment[] = [];
 let text = "";
+let shownDraft = "";
 let problems: (SpeechProblem | null)[] = [];
 let outages: [number, number][] = [];
 let finishing: (Finishing | null)[] = [];
@@ -122,7 +136,10 @@ function transcribe(extra: Partial<LiveTranscribeOptions> = {}) {
     engine: model.engine,
     saveSegment: async (segment) => void saved.push(segment),
     onFlush: () => {},
-    onTextUpdate: (final) => (text = final),
+    onTextUpdate: (final, interim) => {
+      text = final;
+      shownDraft = interim;
+    },
     onProblem: (problem) => problems.push(problem),
     onListening: () => listening++,
     onOutage: (from, to) => outages.push([(from - start) / 1000, (to - start) / 1000]),
@@ -147,9 +164,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(console, "warn").mockImplementation(() => {});
   Object.assign(mic, { open: false, refusal: null, heard: 0, pending: 0 });
-  Object.assign(browser, { options: null, calls: [] });
+  Object.assign(browser, { options: null, calls: [], draft: null, draftCalls: [], missing: false });
   saved.length = 0;
   text = "";
+  shownDraft = "";
   problems = [];
   outages = [];
   finishing = [];
@@ -472,5 +490,125 @@ describe("stopping", () => {
     await session.stop();
     expect(browser.calls).toContain("stop");
     expect(engine.dispose).toHaveBeenCalled();
+  });
+});
+
+describe("the live draft", () => {
+  it("shows the browser's words and saves none, until the model's replace them by time", async () => {
+    const { requests, ready } = transcribe();
+    await ready();
+    mic.speak(5);
+    browser.hear("", "helo");
+    expect(shownDraft).toBe("helo");
+    await piece(5);
+    mic.speak(2);
+    browser.hear("helo", "world");
+    expect(saved).toEqual([]);
+    await requests[0].answer("Hello.");
+    expect(text).toBe("Hello.");
+    expect(shownDraft).toBe("world");
+    expect(saved.map((s) => s.text)).toEqual(["Hello."]);
+  });
+
+  it("removes a late word with the piece during which it was first heard", async () => {
+    const { requests, ready } = transcribe();
+    await ready();
+    await piece(10);
+    mic.speak(1);
+    browser.hear("", "late");
+    await requests[0].answer("one");
+    expect(shownDraft).toBe("late");
+    await piece(9);
+    await requests[1].answer("two");
+    expect(shownDraft).toBe("");
+  });
+
+  it("that is 30 s behind stays until a later piece, and doesn't hold up the model's text", async () => {
+    const { requests, ready } = transcribe();
+    await ready();
+    await piece(10);
+    await requests[0].answer("one");
+    mic.speak(20);
+    browser.hear("old words");
+    expect(text).toBe("one");
+    expect(shownDraft).toBe("old words");
+    await piece(10);
+    await requests[1].answer("two");
+    expect(shownDraft).toBe("");
+    expect(saved.map((s) => s.text)).toEqual(["one", "two"]);
+  });
+
+  it("is saved for the pieces of a model that fails, one chunk each, with no gap", async () => {
+    const { requests, ready } = transcribe();
+    await ready();
+    mic.speak(10);
+    browser.hear("first words");
+    mic.cut();
+    await settle();
+    mic.speak(6);
+    browser.hear("first words", "and more");
+    mic.cut();
+    await requests[0].fail();
+    expect(saved).toEqual([
+      { text: "first words", startTime: 0, endTime: 10 },
+      { text: "and more", startTime: 10, endTime: 16 },
+    ]);
+    expect(outages).toEqual([]);
+    expect(shownDraft).toBe("");
+    expect(browser.draftCalls).toEqual(["stop"]);
+    expect(browser.options).toMatchObject({ earlier: { seconds: 16, transcript: "first words and more" } });
+  });
+
+  it("is saved on Save without the rest", async () => {
+    const { session, requests, ready } = transcribe();
+    await ready();
+    await piece(12);
+    mic.speak(8);
+    browser.hear("drafted");
+    const stopped = session.stop();
+    await settle();
+    finishing.at(-1)!.skip();
+    await stopped;
+    await requests[0].answer("late");
+    expect(saved).toEqual([{ text: "drafted", startTime: 12, endTime: 20 }]);
+    expect(outages).toEqual([]);
+  });
+
+  it("that never works changes nothing", async () => {
+    browser.missing = true;
+    const { requests, ready } = transcribe();
+    await ready();
+    await piece(10);
+    await requests[0].answer("one");
+    await piece(10);
+    await requests[1].fail();
+    expect(saved.map((s) => s.text)).toEqual(["one"]);
+    expect(outages).toEqual([[10, 20]]);
+    expect(problems.filter(Boolean)).toEqual(["failed"]); // of the fallback, which is missing too
+  });
+
+  it("hides its problems, and follows muting, sleep, the meter and the network", async () => {
+    const { session, ready } = transcribe();
+    await ready();
+    browser.draft!.onProblem("network");
+    expect(problems).toEqual([]);
+    session.micSample(true);
+    session.disconnected();
+    session.restart(Date.now());
+    await session.setMuted(true);
+    expect(browser.draftCalls).toEqual(["sample", "disconnected", "restart", "muted true"]);
+    expect(browser.options).toBeNull();
+  });
+
+  it("stops before the browser takes over another language, and starts anew", async () => {
+    const { session, ready } = transcribe();
+    await ready();
+    await session.changeLanguage("fr");
+    expect(browser.draftCalls).toEqual(["stop"]);
+    await session.changeLanguage("en");
+    await settle();
+    expect(browser.draftCalls).toEqual(["stop"]);
+    browser.hear("again");
+    expect(shownDraft).toBe("again");
   });
 });

@@ -1,6 +1,7 @@
 // Live transcription with the speech model on this laptop. The microphone is cut into pieces, which wait in
-// memory until the model has their text; each is saved once. Where the model can't go on, or doesn't offer
-// the language, the browser's recognition (handleLiveTranscribe.ts) takes over.
+// memory until the model has their text; each is saved once. Meanwhile the browser's recognition runs too,
+// and its words are shown as a draft, saved only for audio the model never gets to. Where the model can't
+// go on, or doesn't offer the language, the browser's recognition (handleLiveTranscribe.ts) takes over.
 
 import { startsParagraph } from "@/lib/transcript";
 import { createCapture } from "@/lib/transcription/capture";
@@ -8,6 +9,7 @@ import type { Engine } from "@/lib/transcription/engine";
 import { offersAccurate } from "@/lib/transcription/preference";
 import type { Piece } from "@/lib/transcription/pieces";
 import type { EngineLanguage } from "@/lib/transcription/protocol";
+import { createDraftWords, type DraftWords } from "./draftWords";
 import {
   handleLiveTranscribe,
   MAX_RETRY_MS,
@@ -71,6 +73,16 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
   let offline = false;
   /** The browser's recognition, while it is in use. */
   let fallback: LiveTranscribeSession | null = null;
+  /** The browser's recognition while the model transcribes: only its words are used. */
+  let draft: LiveTranscribeSession | null = null;
+  /** What the latest draft heard. Kept after it stops, for audio the model never gets to. */
+  let words: DraftWords | null = null;
+  let draftStopped: Promise<void> = Promise.resolve();
+  /** Audio is being given its draft text; the browser takes over only after that. */
+  let replacing = 0;
+  let replaced: Promise<void> = Promise.resolve();
+  /** The furthest the model has been behind the speech, in seconds. */
+  let mostBehind = 0;
 
   let mic: "closed" | "opening" | "open" = "closed";
   /** Goes up with each release, so that a microphone that arrives late is ignored. */
@@ -131,6 +143,7 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     }
     if (mine !== attempt) return;
     mic = "open";
+    startDraft(); // only now, so that it never asks for the microphone first
     anchor = { sample: heardSamples, ms: Date.now() };
     failures = 0;
     setProblem(null);
@@ -151,6 +164,36 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     mic = "closed";
     setProblem("no-microphone");
     retryLater();
+  }
+
+  /** Its problems, stalls and retries are its own: none is shown, and none touches the model. */
+  function startDraft() {
+    if (draft) return;
+    const own = createDraftWords();
+    draft = handleLiveTranscribe({
+      language,
+      saveSegment: async () => {},
+      onFlush: () => {},
+      onProblem: () => {},
+      onTextUpdate: (final, interim) => {
+        own.update(final, interim, Date.now());
+        if (words === own && !stopped) showText();
+      },
+    });
+    words = draft && own;
+    if (offline) draft?.disconnected();
+  }
+
+  /** Resolves once the draft has its last words. Only one recognizer can run at a time. */
+  function stopDraft() {
+    if (draft) draftStopped = draft.stop();
+    draft = null;
+    return draftStopped;
+  }
+
+  /** The browser shows its own text once it has taken over. */
+  function showText() {
+    if (!fallback) onTextUpdate(transcript, words?.rest() ?? "");
   }
 
   function onPiece(piece: Piece) {
@@ -183,11 +226,42 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     if (stopped && !ended && waiting.length > 0) onFinishing({ secondsLeft: Math.ceil(waitingSeconds()), skip });
   }
 
+  /**
+   * Saves the draft as the text of audio the model never got to, one chunk for each piece. `onMissing` hears
+   * of each stretch the draft has nothing for.
+   */
+  function replaceWithDraft(pieces: WaitingPiece[], onMissing?: (fromMs: number, toMs: number) => void) {
+    const stoppedDraft = stopDraft();
+    replacing++;
+    replaced = replaced.then(async () => {
+      await stoppedDraft;
+      /** Where the stretch without a draft began, and where it ends so far. */
+      let missing: [fromMs: number, toMs: number] | null = null;
+      const reportMissing = () => {
+        if (missing) onMissing?.(...missing);
+        missing = null;
+      };
+      for (const [i, piece] of pieces.entries()) {
+        // The last one gets all that is left: the draft hears words a moment after they are said.
+        const text = words?.take(i === pieces.length - 1 ? Infinity : piece.toMs);
+        if (!text) {
+          missing = [missing?.[0] ?? piece.fromMs, piece.toMs];
+          continue;
+        }
+        reportMissing();
+        await keep(piece, text);
+      }
+      reportMissing();
+      replacing--;
+    });
+    return replaced;
+  }
+
   function skip() {
     ended = true;
-    waiting.length = 0;
     engine.dispose();
     onFinishing(null);
+    void replaceWithDraft(waiting.splice(0));
     announceDrained();
   }
 
@@ -207,7 +281,13 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
       }
       if (waiting[0] !== piece) break; // dropped meanwhile
       waiting.shift();
+      // For the check by hand (see transcription.md): numbers only, never the words.
+      const behind = Math.round((Date.now() - piece.toMs) / 1000);
+      mostBehind = Math.max(mostBehind, behind);
+      console.info(`Speech model: ${behind} s behind (most so far ${mostBehind} s)`);
+      words?.take(piece.toMs);
       if (text) await keep(piece, text);
+      else showText();
       reportFinishing();
     }
     transcribing = false;
@@ -221,8 +301,7 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     transcript = [transcript, text].filter(Boolean).join(newParagraph ? "\n\n" : " ");
     unsaved.push({ text, startTime, endTime: elapsedSeconds(startMs, piece.toMs) });
     await save();
-    // The browser may have taken over meanwhile, and shows the text itself.
-    if (!fallback) onTextUpdate(transcript, "");
+    showText();
   }
 
   function save() {
@@ -240,25 +319,30 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     return saving;
   }
 
-  /** The engine is over: what was waiting for it is lost, and the browser goes on. */
+  /** The engine is over: the draft stands in for what was waiting, and the browser goes on. */
   function fail(error: unknown) {
     if (broken || ended) return;
     broken = true;
     console.warn("The speech model stopped working", error);
     release();
-    const lost = waiting.splice(0);
     engine.dispose();
-    if (lost.length > 0) onOutage?.(lost[0].fromMs, lost[lost.length - 1].toMs);
+    const since = Date.now();
+    const done = replaceWithDraft(waiting.splice(0), onOutage);
     onFinishing(null);
     announceDrained();
     if (stopped) return;
     onModel?.("fallback");
-    if (!held) startFallback();
+    void done.then(() => {
+      if (held || muted || stopped) return;
+      startFallback();
+      if (Date.now() - since >= MIN_OUTAGE_MS) onOutage?.(since, Date.now());
+    });
   }
 
   /** Not while muted: a new recognizer starts listening at once. */
   function startFallback() {
-    if (fallback || muted || stopped) return;
+    if (fallback || replacing > 0 || muted || stopped) return;
+    words = null;
     setProblem(null);
     endOutage(Date.now());
     fallback = handleLiveTranscribe({
@@ -306,13 +390,17 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
         if (toEngine || broken) {
           release(); // the current piece ends in the old language
           language = next;
+          void draft?.changeLanguage(next);
           return resume();
         }
         // The browser starts only once the engine's text is in, which keeps it in order.
         held = true;
         const since = Date.now();
         release();
+        const stoppedDraft = stopDraft();
         await drained();
+        await stoppedDraft;
+        await replaced;
         await save();
         held = false;
         if (stopped) return;
@@ -327,6 +415,7 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
   const setMuted = (next: boolean) => {
     muted = next;
     if (fallback) return fallback.setMuted(next);
+    void draft?.setMuted(next);
     if (!next) {
       resume();
       return Promise.resolve();
@@ -348,10 +437,12 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
       clearInterval(flushIntervalId);
       endOutage(Date.now());
       release();
+      void stopDraft();
       reportFinishing();
       await drained();
       onFinishing(null);
       await transitions;
+      await replaced;
       await fallback?.stop();
       await save();
       if (!fallback) onFlush();
@@ -381,23 +472,27 @@ export function accurateTranscribe(options: AccurateTranscribeOptions): LiveTran
     },
     disconnected() {
       offline = true;
+      draft?.disconnected();
       fallback?.disconnected();
     },
     reconnected() {
       offline = false;
+      draft?.reconnected();
       fallback?.reconnected();
     },
     restart(heardUntilMs) {
       if (held || stopped) return;
       if (fallback) return fallback.restart(heardUntilMs);
       endOutage(heardUntilMs); // the sleep is reported on its own
+      draft?.restart(heardUntilMs);
       release();
       resume();
     },
     pageVisible(visible) {
       if (fallback) return fallback.pageVisible(visible);
+      draft?.pageVisible(visible);
       if (visible) resume();
     },
-    micSample: (speech) => fallback?.micSample(speech),
+    micSample: (speech) => (fallback ?? draft)?.micSample(speech),
   };
 }

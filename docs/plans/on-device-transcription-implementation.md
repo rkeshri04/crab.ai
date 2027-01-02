@@ -1,6 +1,6 @@
 # Plan: more accurate transcription on laptops
 
-Status: **phases 2 to 5 built; phase 6 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
+Status: **phases 2 to 6 built; phase 7 is next.** Hand checks, screenshot baselines and the full test run all wait for [phase 9](#phase-9-checks-baselines-and-release).
 
 | Phase | What | State |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Status: **phases 2 to 5 built; phase 6 is next.** Hand checks, screenshot baseli
 | 3 | [The setting](#phase-3-the-setting) | built; screenshots and hand check in phase 9 |
 | 4 | [Microphone to pieces](#phase-4-microphone-to-pieces) | done |
 | 5 | [Recording with it](#phase-5-recording-with-it) | built; hand check in phase 9 |
-| 6 | [Live draft](#phase-6-live-draft) | not started |
+| 6 | [Live draft](#phase-6-live-draft) | built; hand check in phase 9 |
 | 7 | [Spanish](#phase-7-spanish) | not started |
 | 8 | [Stop & Save in the browser's recognition](#phase-8-stop--save-in-the-browsers-recognition) | not started |
 | 9 | [Checks, baselines and release](#phase-9-checks-baselines-and-release) | not started; only when the owner says so |
@@ -488,12 +488,23 @@ never works; browser tests for the draft being replaced and for a failed piece k
 
 **Done when**
 
-- [ ] Those, the specs of phase 5 and the full verification pass.
+- [x] Those, the specs of phase 5 and the full verification pass.
 - [ ] *Owner:* 5 minutes in real Chrome and in Firefox. Give them a way to read how far behind the engine was.
 
 **Stop if** the engine gets over 20 s behind in a browser. Propose turning the draft off there, and ask.
 
-**Result:** —
+**Result:** built on 2027-01-02.
+
+- The unit tests (8 for the draft in `accurate-transcribe.test.ts`, 2 in `draft-words.test.ts`), the two new browser
+  tests, the specs of phase 5 and `transcription-setting.spec.ts` (desktop) and the full verification (1,771 unit
+  tests) pass.
+- The owner's 5 minutes in Chrome and Firefox: not run, so how far behind the engine gets with a draft, and the
+  *Stop if*, are not judged. To read it, open the browser console: each piece logs
+  `Speech model: N s behind (most so far M s)`, counted from the end of the piece to its text.
+- No screenshot baseline was taken, and `visual.spec.ts` was not run; a screen differs only while the model is in use.
+- The draft's words are timed by their place in its text, so a revised word can show twice, or one at a piece's
+  border can be saved with the next piece.
+- The setting's words are unchanged: "Runs on this laptop" is about the model and claims nothing about the audio.
 
 ---
 
